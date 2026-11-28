@@ -49,11 +49,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platforms;android-${{ env.ANDROID_SDK_VERSION }}
-            build-tools;34.0.0
-            ndk;${{ env.ANDROID_NDK_VERSION }}
-            platform-tools
+          packages: platforms;android-${{ env.ANDROID_SDK_VERSION }},build-tools;34.0.0,ndk;${{ env.ANDROID_NDK_VERSION }},platform-tools
 
       - name: Download Godot Export Templates
         run: |
