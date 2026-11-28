@@ -1,0 +1,62 @@
+# Godot
+.godot/
+.project/
+*.uid
+
+# Build outputs
+build/
+*.apk
+*.aab
+*.ipa
+
+# Android
+android/build/
+android/.gradle/
+android/local.properties
+android/gradle.properties
+android/debug.keystore
+android/release.keystore
+
+# Firebase
+firebase/functions/node_modules/
+firebase/functions/lib/
+firebase/functions/.env
+firebase/functions/.runtimeconfig.json
+firebase/.firebaserc
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Temporary
+*.tmp
+*.temp
+temp/
+
+# Credentials (NEVER commit)
+*.keystore
+*.jks
+google-services.json
+google-services.plist
+*.pem
+*.p12
+*.pfx
+
+# Backup files
+*.bak
+*~
+*.zip
+
+# Downloads
+Eternal_Legends_Login_Background.zip
+Eternal_Legends_Login_Background/

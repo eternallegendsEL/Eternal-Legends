@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Player ID Mappings - Read: authenticated users can check availability
+    // Write: only via Cloud Functions (createPlayerIdMapping)
+    match /playerIdMappings/{playerId} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Only Cloud Functions can write
+    }
+
+    // Reserved Player IDs - Read: authenticated users
+    // Write: only admin Cloud Functions
+    match /reservedPlayerIds/{playerId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // UID to Player ID reverse mapping
+    match /uidPlayerIds/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false; // Only Cloud Functions
+    }
+
+    // User profiles
+    match /users/{uid} {
+      // Users can read their own profile
+      allow read: if isOwner(uid);
+
+      // Users can create their profile on first login
+      allow create: if isOwner(uid) && request.resource.data.keys().hasAll(['uid', 'email', 'createdAt']);
+
+      // Users can update their own profile (limited fields)
+      allow update: if isOwner(uid) &&
+        // Allow updating these fields
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['displayName', 'photoURL', 'settings', 'lastLoginAt', 'playerId', 'level', 'experience']);
+
+      // Delete: only via Cloud Function on user deletion
+      allow delete: if false;
+    }
+
+    // Player game data (inventory, stats, progress)
+    match /players/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid);
+    }
+
+    // Player inventory subcollection
+    match /players/{uid}/inventory/{itemId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Player quests subcollection
+    match /players/{uid}/quests/{questId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Player achievements subcollection
+    match /players/{uid}/achievements/{achievementId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Game settings (global, read-only for players)
+    match /gameSettings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Admin only via console
+    }
+
+    // Leaderboards (read all, write own)
+    match /leaderboards/{leaderboardId} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Server-side only
+    }
+
+    match /leaderboards/{leaderboardId}/entries/{uid} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(uid); // Server updates this
+    }
+
+    // Social: friends, guilds, parties
+    match /friends/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /friendRequests/{requestId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.fromUid == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.toUid == request.auth.uid;
+      allow delete: if isAuthenticated() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+
+    match /guilds/{guildId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isAuthenticated() &&
+        (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.officerUids);
+      allow delete: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /guilds/{guildId}/members/{uid} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Guild management functions only
+    }
+
+    // Chat messages
+    match /chat/{channelId}/messages/{messageId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.senderUid == request.auth.uid &&
+        request.resource.data.timestamp == request.time;
+      allow update, delete: if false; // Moderation only
+    }
+
+    // Mail system
+    match /mail/{uid}/messages/{messageId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Analytics events (write-only for clients)
+    match /analytics/events/{eventId} {
+      allow create: if isAuthenticated() &&
+        request.resource.data.uid == request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // Reports and moderation
+    match /reports/{reportId} {
+      allow create: if isAuthenticated() &&
+        request.resource.data.reporterUid == request.auth.uid;
+      allow read, update, delete: if false; // Admin only
+    }
+
+    // Deny all other access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

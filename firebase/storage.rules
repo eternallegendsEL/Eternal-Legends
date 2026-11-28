@@ -1,0 +1,56 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Helper function
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // User profile pictures
+    match /profile_pictures/{uid}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isOwner(uid) &&
+        request.resource.size < 5 * 1024 * 1024 && // 5MB max
+        request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner(uid);
+    }
+
+    // Guild banners/icons
+    match /guilds/{guildId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() &&
+        request.resource.size < 10 * 1024 * 1024 && // 10MB max
+        request.resource.contentType.matches('image/.*');
+      allow delete: if false; // Admin only
+    }
+
+    // Chat attachments
+    match /chat_attachments/{channelId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() &&
+        request.resource.size < 20 * 1024 * 1024 && // 20MB max
+        request.auth.uid == request.resource.metadata.senderUid;
+      allow delete: if false;
+    }
+
+    // Game assets (read-only for players, admin write)
+    match /game_assets/{assetType}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // Backup/export data
+    match /backups/{uid}/{fileName} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Deny all other
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

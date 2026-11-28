@@ -1,0 +1,194 @@
+name: Android Build
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      JAVA_VERSION: '17'
+      ANDROID_SDK_VERSION: '34'
+      ANDROID_NDK_VERSION: '26.1.10909125'
+      GODOT_VERSION: '4.3'
+      GODOT_EXPORT_TEMPLATE_VERSION: '4.3.stable'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: ${{ env.ANDROID_SDK_VERSION }}
+          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+          cmdline-tools-version: 'latest'
+
+      - name: Download Godot Export Templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/${{ env.GODOT_EXPORT_TEMPLATE_VERSION }}
+          cd ~/.local/share/godot/export_templates/${{ env.GODOT_EXPORT_TEMPLATE_VERSION }}
+
+          # Download standard templates
+          wget -q "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}-stable/Godot_v${{ env.GODOT_VERSION }}-stable_export_templates.tpz" -O templates.tpz
+          unzip -q templates.tpz
+
+          # For Android, we need the Android-specific templates
+          # Godot 4.3+ includes Android templates in the standard export templates
+          ls -la
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ env.GODOT_VERSION }}
+          channel: 'stable'
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/build/gradle/**/*.gradle', 'android/build/gradle/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Generate Debug Keystore (if not exists)
+        if: ${{ !env.KEYSTORE_BASE64 }}
+        run: |
+          keytool -genkeypair \
+            -alias androiddebugkey \
+            -keypass android \
+            -keystore debug.keystore \
+            -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
+          echo "KEYSTORE_BASE64=$(base64 -w0 debug.keystore)" >> $GITHUB_ENV
+          echo "KEYSTORE_PASSWORD=android" >> $GITHUB_ENV
+          echo "KEY_ALIAS=androiddebugkey" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=android" >> $GITHUB_ENV
+
+      - name: Decode Release Keystore
+        if: ${{ env.KEYSTORE_BASE64 && github.event.inputs.build_type == 'release' }}
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
+
+      - name: Configure Export Preset
+        run: |
+          # Update export_presets.cfg with keystore paths
+          cat export_presets.cfg
+
+          # The export preset should reference environment variables for keystore
+          # We'll use sed to update paths if needed
+
+      - name: Build Debug APK
+        if: ${{ github.event.inputs.build_type != 'release' || github.event_name != 'workflow_dispatch' }}
+        run: |
+          cd android/build/gradle
+
+          # Build using gradle
+          ./gradlew assembleDebug --no-daemon -x lintVitalRelease
+
+          # Find the APK
+          find . -name "*.apk" -type f | head -5
+
+          # Copy to artifacts
+          mkdir -p ../../../build_output
+          cp $(find . -name "*debug*.apk" -type f | head -1) ../../../build_output/EternalLegends-debug.apk
+
+      - name: Build Release APK
+        if: ${{ github.event.inputs.build_type == 'release' && github.event_name == 'workflow_dispatch' }}
+        env:
+          KEYSTORE_PATH: ${{ env.RELEASE_KEYSTORE_PATH }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          cd android/build/gradle
+
+          # Build release
+          ./gradlew assembleRelease --no-daemon -x lintVitalRelease \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+          find . -name "*.apk" -type f | head -5
+
+          mkdir -p ../../../build_output
+          cp $(find . -name "*release*.apk" -type f | head -1) ../../../build_output/EternalLegends-release.apk
+
+      - name: Build with Godot (Alternative)
+        if: always()
+        run: |
+          # Alternative: Use Godot headless export
+          # This is a fallback if Gradle build has issues
+
+          # Check if Godot export works
+          godot --version
+
+          # Export using Godot (requires export templates installed)
+          # godot --headless --export-release "Android" build_output/EternalLegends-godot.apk
+
+      - name: Upload Debug APK Artifact
+        if: ${{ github.event.inputs.build_type != 'release' || github.event_name != 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: EternalLegends-debug-apk
+          path: build_output/EternalLegends-debug.apk
+          retention-days: 30
+
+      - name: Upload Release APK Artifact
+        if: ${{ github.event.inputs.build_type == 'release' && github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: EternalLegends-release-apk
+          path: build_output/EternalLegends-release.apk
+          retention-days: 90
+
+      - name: Create Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build_output/EternalLegends-release.apk
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Notify Build Complete
+        run: |
+          echo "Build completed successfully!"
+          echo "Debug APK: build_output/EternalLegends-debug.apk"
+          if [ -f "build_output/EternalLegends-release.apk" ]; then
+            echo "Release APK: build_output/EternalLegends-release.apk"
+          fi
