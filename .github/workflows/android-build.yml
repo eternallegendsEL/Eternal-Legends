@@ -88,7 +88,6 @@ jobs:
         uses: chickensoft-games/setup-godot@v2
         with:
           version: ${{ env.GODOT_VERSION }}
-          channel: 'stable'
 
       - name: Generate Debug Keystore
         run: |
