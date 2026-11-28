@@ -37,11 +37,14 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: ${{ env.JAVA_VERSION }}
           cache: 'gradle'
+          cache-dependency-path: |
+            android/build/gradle/**/*.gradle*
+            android/build/gradle/gradle.properties
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -59,9 +62,8 @@ jobs:
           wget -q "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}-stable/Godot_v${{ env.GODOT_VERSION }}-stable_export_templates.tpz" -O templates.tpz
           unzip -q templates.tpz
 
-          # For Android, we need the Android-specific templates
-          # Godot 4.3+ includes Android templates in the standard export templates
-          ls -la
+          # Verify Android templates exist
+          ls -la *.apk 2>/dev/null || echo "Standard templates downloaded"
 
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
@@ -69,106 +71,106 @@ jobs:
           version: ${{ env.GODOT_VERSION }}
           channel: 'stable'
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/build/gradle/**/*.gradle', 'android/build/gradle/gradle.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      - name: Generate Debug Keystore (if not exists)
-        if: ${{ !env.KEYSTORE_BASE64 }}
+      - name: Generate Debug Keystore
         run: |
           keytool -genkeypair \
             -alias androiddebugkey \
             -keypass android \
-            -keystore debug.keystore \
+            -keystore android/debug.keystore \
             -storepass android \
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA \
             -keysize 2048 \
             -validity 10000
-          echo "KEYSTORE_BASE64=$(base64 -w0 debug.keystore)" >> $GITHUB_ENV
-          echo "KEYSTORE_PASSWORD=android" >> $GITHUB_ENV
-          echo "KEY_ALIAS=androiddebugkey" >> $GITHUB_ENV
-          echo "KEY_PASSWORD=android" >> $GITHUB_ENV
+          echo "Debug keystore generated at android/debug.keystore"
 
-      - name: Decode Release Keystore
-        if: ${{ env.KEYSTORE_BASE64 && github.event.inputs.build_type == 'release' }}
-        run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
-          echo "RELEASE_KEYSTORE_PATH=$(pwd)/release.keystore" >> $GITHUB_ENV
-
-      - name: Configure Export Preset
-        run: |
-          # Update export_presets.cfg with keystore paths
-          cat export_presets.cfg
-
-          # The export preset should reference environment variables for keystore
-          # We'll use sed to update paths if needed
-
-      - name: Build Debug APK
-        if: ${{ github.event.inputs.build_type != 'release' || github.event_name != 'workflow_dispatch' }}
+      - name: Build Debug APK with Gradle
+        if: github.event.inputs.build_type != 'release'
         run: |
           cd android/build/gradle
 
-          # Build using gradle
+          # Verify gradle wrapper exists
+          ls -la gradlew
+
+          # Build debug APK
           ./gradlew assembleDebug --no-daemon -x lintVitalRelease
 
-          # Find the APK
-          find . -name "*.apk" -type f | head -5
-
-          # Copy to artifacts
+          # Find and copy the APK
+          APK_PATH=$(find . -name "*debug*.apk" -type f | head -1)
+          echo "Found APK: $APK_PATH"
           mkdir -p ../../../build_output
-          cp $(find . -name "*debug*.apk" -type f | head -1) ../../../build_output/EternalLegends-debug.apk
+          cp "$APK_PATH" ../../../build_output/EternalLegends-debug.apk
 
-      - name: Build Release APK
-        if: ${{ github.event.inputs.build_type == 'release' && github.event_name == 'workflow_dispatch' }}
+      - name: Build Release APK with Gradle
+        if: github.event.inputs.build_type == 'release' && github.event_name == 'workflow_dispatch'
         env:
-          KEYSTORE_PATH: ${{ env.RELEASE_KEYSTORE_PATH }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Release keystore not configured. Skipping release build."
+            exit 0
+          fi
+
+          echo "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          echo "Release keystore decoded"
+
           cd android/build/gradle
 
-          # Build release
           ./gradlew assembleRelease --no-daemon -x lintVitalRelease \
-            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.file="$(pwd)/../../../../release.keystore" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
-          find . -name "*.apk" -type f | head -5
-
+          APK_PATH=$(find . -name "*release*.apk" -type f | head -1)
+          echo "Found APK: $APK_PATH"
           mkdir -p ../../../build_output
-          cp $(find . -name "*release*.apk" -type f | head -1) ../../../build_output/EternalLegends-release.apk
+          cp "$APK_PATH" ../../../build_output/EternalLegends-release.apk
 
-      - name: Build with Godot (Alternative)
-        if: always()
+      - name: Build Debug APK with Godot (Alternative)
+        if: github.event.inputs.build_type != 'release'
         run: |
-          # Alternative: Use Godot headless export
-          # This is a fallback if Gradle build has issues
-
-          # Check if Godot export works
+          # Use Godot headless export as alternative
+          echo "Checking Godot installation..."
           godot --version
 
-          # Export using Godot (requires export templates installed)
-          # godot --headless --export-release "Android" build_output/EternalLegends-godot.apk
+          # Ensure export templates are in the right place
+          ls -la ~/.local/share/godot/export_templates/${{ env.GODOT_EXPORT_TEMPLATE_VERSION }}/
 
-      - name: Upload Debug APK Artifact
-        if: ${{ github.event.inputs.build_type != 'release' || github.event_name != 'workflow_dispatch' }}
+          # Export debug APK using Godot
+          mkdir -p build_output
+          godot --headless --export-debug "Android" build_output/EternalLegends-godot.apk
+
+          # Verify APK was created
+          if [ -f "build_output/EternalLegends-godot.apk" ]; then
+            echo "Godot export successful"
+            ls -la build_output/EternalLegends-godot.apk
+          else
+            echo "Godot export failed - APK not found"
+            exit 1
+          fi
+
+      - name: Upload Debug APK Artifact (Gradle)
+        if: github.event.inputs.build_type != 'release'
         uses: actions/upload-artifact@v4
         with:
-          name: EternalLegends-debug-apk
+          name: EternalLegends-debug-apk-gradle
           path: build_output/EternalLegends-debug.apk
           retention-days: 30
 
+      - name: Upload Debug APK Artifact (Godot)
+        if: github.event.inputs.build_type != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: EternalLegends-debug-apk-godot
+          path: build_output/EternalLegends-godot.apk
+          retention-days: 30
+
       - name: Upload Release APK Artifact
-        if: ${{ github.event.inputs.build_type == 'release' && github.event_name == 'workflow_dispatch' }}
+        if: github.event.inputs.build_type == 'release' && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: EternalLegends-release-apk
@@ -188,7 +190,12 @@ jobs:
       - name: Notify Build Complete
         run: |
           echo "Build completed successfully!"
-          echo "Debug APK: build_output/EternalLegends-debug.apk"
+          if [ -f "build_output/EternalLegends-debug.apk" ]; then
+            echo "Gradle Debug APK: build_output/EternalLegends-debug.apk"
+          fi
+          if [ -f "build_output/EternalLegends-godot.apk" ]; then
+            echo "Godot Debug APK: build_output/EternalLegends-godot.apk"
+          fi
           if [ -f "build_output/EternalLegends-release.apk" ]; then
             echo "Release APK: build_output/EternalLegends-release.apk"
           fi
