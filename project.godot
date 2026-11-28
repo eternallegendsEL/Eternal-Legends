@@ -2,7 +2,6 @@
 
 config/name="Eternal Legends"
 config/icon="res://assets/icon.png"
-config/main_scene="res://scenes/login.tscn"
 run/main_scene="res://scenes/login.tscn"
 
 [display]
@@ -16,8 +15,7 @@ window/vsync_mode=0
 
 [rendering]
 
-rendering/rendering_method=mobile
-rendering/renderer/rendering_method="mobile"
+renderer/rendering_method="mobile"
 
 [input]
 
