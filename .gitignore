@@ -3,17 +3,21 @@
 .project/
 *.uid
 
+# Android build (before gradle configs exception)
+android/build/*
+
+# Android gradle configs (exceptions to android/build/* ignore)
+!android/build/gradle/
+!android/build/gradle/**/*
+
 # Build outputs
-build/
 *.apk
 *.aab
 *.ipa
 
-# Android
-android/build/
+# Android other
 android/.gradle/
 android/local.properties
-android/gradle.properties
 android/debug.keystore
 android/release.keystore
 
