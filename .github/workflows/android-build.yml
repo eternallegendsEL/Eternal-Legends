@@ -51,7 +51,8 @@ jobs:
         with:
           api-level: ${{ env.ANDROID_SDK_VERSION }}
           ndk-version: ${{ env.ANDROID_NDK_VERSION }}
-          cmdline-tools-version: 'latest'
+          cmdline-tools-version: '11.0'
+          install-emulator: false
 
       - name: Download Godot Export Templates
         run: |
@@ -59,7 +60,7 @@ jobs:
           cd ~/.local/share/godot/export_templates/${{ env.GODOT_EXPORT_TEMPLATE_VERSION }}
 
           # Download standard templates
-          wget -q "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}-stable/Godot_v${{ env.GODOT_VERSION }}-stable_export_templates.tpz" -O templates.tpz
+          wget -q "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}.stable/Godot_v${{ env.GODOT_VERSION }}-stable_export_templates.tpz" -O templates.tpz
           unzip -q templates.tpz
 
           # Verify Android templates exist
