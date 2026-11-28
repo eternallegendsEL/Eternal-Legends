@@ -46,19 +46,30 @@ jobs:
             android/build/gradle/**/*.gradle*
             android/build/gradle/gradle.properties
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: '16.0'
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: true
-
-      - name: Install Android SDK Packages
+      - name: Setup Android SDK (Manual)
         run: |
+          # Use pre-installed Android SDK on ubuntu-latest
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/${{ env.ANDROID_NDK_VERSION }}
+          export PATH=${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/build-tools/34.0.0:${PATH}
+
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT" >> $GITHUB_ENV
+
+          # Verify SDK installation
+          ls -la ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager
+
+          # Accept licenses
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+          # Install required packages
           sdkmanager "platforms;android-${{ env.ANDROID_SDK_VERSION }}" \
                      "build-tools;34.0.0" \
                      "ndk;${{ env.ANDROID_NDK_VERSION }}" \
                      "platform-tools"
+
+          # Verify NDK installation
+          ls -la ${ANDROID_NDK_ROOT}
 
       - name: Download Godot Export Templates
         run: |
