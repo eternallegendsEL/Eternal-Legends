@@ -29,6 +29,7 @@ jobs:
       ANDROID_NDK_VERSION: '26.1.10909125'
       GODOT_VERSION: '4.3'
       GODOT_EXPORT_TEMPLATE_VERSION: '4.3.stable'
+      GODOT_RELEASE_TAG: '4.3-stable'
 
     steps:
       - name: Checkout repository
@@ -76,8 +77,8 @@ jobs:
           mkdir -p ~/.local/share/godot/export_templates/${{ env.GODOT_EXPORT_TEMPLATE_VERSION }}
           cd ~/.local/share/godot/export_templates/${{ env.GODOT_EXPORT_TEMPLATE_VERSION }}
 
-          # Download standard templates
-          wget -q "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_VERSION }}.stable/Godot_v${{ env.GODOT_VERSION }}-stable_export_templates.tpz" -O templates.tpz
+          # Download standard templates (using correct release tag 4.3-stable)
+          wget -q "https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_RELEASE_TAG }}/Godot_v${{ env.GODOT_VERSION }}-stable_export_templates.tpz" -O templates.tpz
           unzip -q templates.tpz
 
           # Verify Android templates exist
