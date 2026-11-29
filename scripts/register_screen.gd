@@ -4,21 +4,21 @@ extends Control
 ## Três abas: E-mail, Player ID, Google
 
 @onready var background: TextureRect = %Background
-@onready var close_btn: TextureButton = %CloseBtn
+@onready var close_btn: Button = %CloseBtn
 @onready var tab_container: TabContainer = %TabContainer
 @onready var reg_email_edit: LineEdit = %RegEmailEdit
 @onready var reg_password_edit: LineEdit = %RegPasswordEdit
 @onready var reg_confirm_edit: LineEdit = %RegConfirmPasswordEdit
-@onready var reg_show_pass1: TextureButton = %RegShowPassword1
-@onready var reg_show_pass2: TextureButton = %RegShowPassword2
+@onready var reg_show_pass1: Button = %RegShowPassword1
+@onready var reg_show_pass2: Button = %RegShowPassword2
 @onready var terms_check: CheckBox = %TermsCheck
 @onready var privacy_check: CheckBox = %PrivacyCheck
 @onready var register_email_btn: Button = %RegisterEmailBtn
 @onready var player_id_edit: LineEdit = %PlayerIdEdit
 @onready var player_id_pass_edit: LineEdit = %PlayerIdPasswordEdit
 @onready var player_id_confirm_edit: LineEdit = %PlayerIdConfirmEdit
-@onready var player_id_show_pass1: TextureButton = %PlayerIdShowPassword1
-@onready var player_id_show_pass2: TextureButton = %PlayerIdShowPassword2
+@onready var player_id_show_pass1: Button = %PlayerIdShowPassword1
+@onready var player_id_show_pass2: Button = %PlayerIdShowPassword2
 @onready var register_player_id_btn: Button = %RegisterPlayerIdBtn
 @onready var google_btn: Button = %GoogleBtn
 @onready var error_label: Label = %ErrorLabel
@@ -123,7 +123,7 @@ func _validate_player_id(player_id: String) -> bool:
 	return regex.search(player_id) != null
 
 func _on_register_email() -> void:
-	var email = reg_email_edit.text.strip()
+	var email = reg_email_edit.text.strip_edges()
 	var password = reg_password_edit.text
 	var confirm = reg_confirm_edit.text
 	var accept_terms = terms_check.button_pressed
@@ -153,7 +153,7 @@ func _on_register_email() -> void:
 	AuthManager.sign_up_email(email, password, confirm, accept_terms, accept_privacy)
 
 func _on_register_player_id() -> void:
-	var player_id = player_id_edit.text.strip()
+	var player_id = player_id_edit.text.strip_edges()
 	var password = player_id_pass_edit.text
 	var confirm = player_id_confirm_edit.text
 
@@ -246,13 +246,13 @@ func _get_friendly_error(code: String, original: String) -> String:
 func _on_auth_success(user_data: Dictionary) -> void:
 	_set_loading(false)
 	_show_success("Conta criada com sucesso!")
-	await get_tree().create_timer(0.5)
+	await get_tree().create_timer(0.5).timeout
 	_on_close_pressed()
 
 func _on_player_id_created(player_id: String) -> void:
 	_set_loading(false)
 	_show_success("Conta criada com ID: %s" % player_id)
-	await get_tree().create_timer(1.0)
+	await get_tree().create_timer(1.0).timeout
 	_on_close_pressed()
 
 func _on_player_id_error(error: String) -> void:
