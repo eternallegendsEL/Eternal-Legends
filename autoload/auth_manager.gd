@@ -19,6 +19,10 @@ var _id_token := ""
 var _refresh_token := ""
 var _auth_method := AuthMethod.EMAIL
 
+# Acesso por caminho evita erro de parse entre autoloads (import headless)
+func _firebase() -> Node:
+	return get_node("/root/FirebaseManager")
+
 func _ready() -> void:
 	_load_session()
 
@@ -114,7 +118,7 @@ func _request_json(url: String, data: Dictionary) -> Dictionary:
 	return {"ok": true, "data": parsed}
 
 func _authenticate(endpoint: String, email: String, password: String) -> void:
-	var url := FirebaseManager.get_auth_url(endpoint)
+	var url: String = _firebase().get_auth_url(endpoint)
 	var result := await _request_json(url, {
 		"email": email,
 		"password": password,
@@ -218,7 +222,7 @@ func reset_password(email: String) -> void:
 		return
 
 	var result := await _request_json(
-		FirebaseManager.get_auth_url("sendOobCode"),
+		_firebase().get_auth_url("sendOobCode"),
 		{
 			"requestType": "PASSWORD_RESET",
 			"email": email
