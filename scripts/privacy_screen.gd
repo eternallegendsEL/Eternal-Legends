@@ -3,7 +3,7 @@ extends Control
 ## Tela de Política de Privacidade
 
 @onready var background: TextureRect = %Background
-@onready var close_btn: TextureButton = %CloseBtn
+@onready var close_btn: Button = %CloseBtn
 @onready var content: RichTextLabel = %Content
 @onready var accept_btn: Button = %AcceptBtn
 @onready var decline_btn: Button = %DeclineBtn
