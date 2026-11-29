@@ -224,6 +224,7 @@ jobs:
 
           godot \
             --headless \
+            --verbose \
             --path . \
             --export-debug "Android" \
             build_output/EternalLegends-debug.apk
