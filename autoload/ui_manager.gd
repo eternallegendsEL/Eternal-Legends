@@ -2,7 +2,7 @@ extends Node
 
 signal scene_change_requested(scene_path: String)
 signal show_loading(visible: bool, message: String)
-signal show_notification(message: String, type: String, duration: float)
+signal show_notification(message: String, type: String)
 signal show_confirmation(title: String, message: String, confirm_callback: Callable, cancel_callback: Callable)
 
 var _current_scene: Node = null
@@ -11,6 +11,8 @@ var _notification_scene: PackedScene
 var _confirmation_scene: PackedScene
 
 func _ready() -> void:
+	# A cena principal (login) já foi carregada pela engine
+	_current_scene = get_tree().current_scene
 	_loading_scene = load("res://scenes/ui/loading.tscn")
 	_notification_scene = load("res://scenes/ui/notification.tscn")
 	_confirmation_scene = load("res://scenes/ui/confirmation.tscn")
@@ -67,17 +69,16 @@ func _on_show_loading(visible: bool, message: String) -> void:
 		if existing != null and existing.has_method("hide_loading"):
 			existing.hide_loading()
 
-func _on_show_notification(message: String, type: String, duration: float) -> void:
+func _on_show_notification(message: String, type: String) -> void:
 	if _notification_scene == null:
 		print(message)
 		return
 
-	var notification := _notification_scene.instantiate()
-	notification.name = "Notification_%d" % Time.get_ticks_msec()
-	get_tree().root.add_child(notification)
+	var toast := _notification_scene.instantiate()
+	get_tree().root.add_child(toast)
 
-	if notification.has_method("show_notification"):
-		notification.show_notification(message, type, duration)
+	if toast.has_method("show_notification"):
+		toast.show_notification(message, type)
 
 func _on_show_confirmation(
 	title: String,
@@ -104,10 +105,10 @@ func get_current_scene() -> Node:
 	return _current_scene
 
 func show_error_dialog(title: String, message: String) -> void:
-	show_notification.emit(message, "error", 5.0)
+	show_notification.emit(message, "error")
 
 func show_success_dialog(title: String, message: String) -> void:
-	show_notification.emit(message, "success", 3.0)
+	show_notification.emit(message, "success")
 
 func show_info_dialog(title: String, message: String) -> void:
-	show_notification.emit(message, "info", 4.0)
+	show_notification.emit(message, "info")
