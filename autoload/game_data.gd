@@ -1,7 +1,5 @@
 extends Node
 
-class_name GameData
-
 ## Armazenamento de dados do jogo em tempo de execução
 ## Dados do jogador, inventário, progresso, configurações
 
@@ -215,7 +213,7 @@ func add_experience(amount: int) -> void:
 
 	if leveled_up:
 		data_changed.emit("level_up", _player_data.level)
-		UIManager.show_notification.emit("Subiu para o nível %d!" % _player_data.level, "success")
+		get_node("/root/UIManager").show_notification.emit("Subiu para o nível %d!" % _player_data.level, "success")
 
 func add_gold(amount: int) -> void:
 	_player_data.currency_gold += amount
@@ -263,7 +261,7 @@ func take_damage(amount: int) -> void:
 
 func _on_player_death() -> void:
 	# Lógica de morte do jogador
-	UIManager.show_notification.emit("Você foi derrotado!", "error")
+	get_node("/root/UIManager").show_notification.emit("Você foi derrotado!", "error")
 
 # Serialização helpers
 
