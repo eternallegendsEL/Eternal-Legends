@@ -7,7 +7,7 @@ extends Control
 @onready var main_container: VBoxContainer = %MainContainer
 @onready var email_edit: LineEdit = %EmailEdit
 @onready var password_edit: LineEdit = %PasswordEdit
-@onready var show_password_btn: TextureButton = %ShowPasswordBtn
+@onready var show_password_btn: Button = %ShowPasswordBtn
 @onready var remember_check: CheckBox = %RememberCheck
 @onready var forgot_password_btn: Button = %ForgotPasswordBtn
 @onready var login_btn: Button = %LoginBtn
@@ -66,9 +66,9 @@ func _main_entrance_animation() -> void:
 	main_container.modulate = Color(1, 1, 1, 0)
 	main_container.position = Vector2(0, 50)
 
-	var tween = create_tween()
+	var tween = create_tween().set_parallel(true)
 	tween.tween_property(main_container, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(main_container, "position:y", 0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).parallel()
+	tween.tween_property(main_container, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _check_auto_login() -> void:
 	if AuthManager.is_authenticated():
@@ -99,7 +99,7 @@ func _on_forgot_password_cancel() -> void:
 	pass
 
 func _on_login_pressed() -> void:
-	var email = email_edit.text.strip()
+	var email = email_edit.text.strip_edges()
 	var password = password_edit.text
 	var remember = remember_check.button_pressed
 
@@ -209,7 +209,7 @@ func _get_friendly_error_message(code: String, original: String) -> String:
 func _on_auth_success(user_data: Dictionary) -> void:
 	_set_loading(false)
 	_show_success("Login realizado com sucesso!")
-	await get_tree().create_timer(0.5)
+	await get_tree().create_timer(0.5).timeout
 	_on_login_success(user_data)
 
 func _on_login_success(user_data: Dictionary) -> void:
