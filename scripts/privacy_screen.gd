@@ -116,12 +116,17 @@ func _ready() -> void:
 func _on_content_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		_check_scroll_bottom()
-	elif event is InputEventKey and event.pressed and event.keycode in [KEY_DOWN, KEY_PAGE_DOWN, KEY_END]:
+	elif event is InputEventKey and event.pressed and event.keycode in [
+		KEY_DOWN,
+		KEY_PAGEDOWN,
+		KEY_END
+	]:
 		_check_scroll_bottom()
 
 func _check_scroll_bottom() -> void:
 	await get_tree().process_frame
-	var v_scroll = content.get_v_scroll_bar()
+
+	var v_scroll := content.get_v_scroll_bar()
 	if v_scroll and v_scroll.value >= v_scroll.max_value - 10:
 		accept_btn.disabled = false
 
@@ -129,14 +134,21 @@ func _on_close() -> void:
 	UIManager.change_scene("res://scenes/login.tscn")
 
 func _on_accept() -> void:
-	var config = ConfigFile.new()
+	var config := ConfigFile.new()
 	config.load("user://game_settings.cfg")
 	config.set_value("legal", "privacy_accepted", true)
 	config.set_value("legal", "privacy_version", "1.0")
-	config.set_value("legal", "privacy_date", Time.get_datetime_string_from_system())
+	config.set_value(
+		"legal",
+		"privacy_date",
+		Time.get_datetime_string_from_system()
+	)
 	config.save("user://game_settings.cfg")
 
-	UIManager.show_notification.emit("Política de Privacidade aceita!", "success")
+	UIManager.show_notification.emit(
+		"Política de Privacidade aceita!",
+		"success"
+	)
 	_on_close()
 
 func _on_decline() -> void:
