@@ -86,7 +86,7 @@ func _ready() -> void:
 func _on_content_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		_check_scroll_bottom()
-	elif event is InputEventKey and event.pressed and event.keycode in [KEY_DOWN, KEY_PAGE_DOWN, KEY_END]:
+	elif event is InputEventKey and event.pressed and event.keycode in [KEY_DOWN, KEY_PAGEDOWN, KEY_END]:
 		_check_scroll_bottom()
 
 func _check_scroll_bottom() -> void:
