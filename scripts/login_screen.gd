@@ -1,436 +1,341 @@
-extends Control
+extends "res://scripts/ui/auth_screen_base.gd"
+## Tela de Login — Eternal Legends.
+##
+## Toda a autenticação continua no AuthManager (autoload). Esta tela apenas chama:
+##   sign_in_email / sign_in_player_id / sign_in_google / reset_password
+## e escuta os sinais já existentes: auth_success, auth_error, auth_state_changed,
+## password_reset_sent, password_reset_error e player_id_login_error.
 
-@onready var main_container: VBoxContainer = %MainContainer
-@onready var email_edit: LineEdit = %EmailEdit
-@onready var password_edit: LineEdit = %PasswordEdit
-@onready var show_password_btn: Button = %ShowPasswordBtn
-@onready var remember_check: CheckBox = %RememberCheck
-@onready var forgot_password_btn: Button = %ForgotPasswordBtn
-@onready var login_btn: Button = %LoginBtn
-@onready var google_btn: Button = %GoogleBtn
-@onready var register_btn: Button = %RegisterBtn
-@onready var terms_btn: Button = %TermsBtn
-@onready var privacy_btn: Button = %PrivacyBtn
-@onready var error_label: Label = %ErrorLabel
-@onready var loading_overlay: ColorRect = %LoadingOverlay
-@onready var loading_spinner: ProgressBar = %LoadingSpinner
-@onready var loading_text: Label = %LoadingText
-@onready var logo: Label = %Logo
+var logo_box: VBoxContainer
+var identifier_edit: LineEdit
+var password_edit: LineEdit
+var show_password_btn: Button
+var remember_check: CheckBox
+var forgot_btn: Button
+var login_btn: Button
+var google_btn: Button
+var register_btn: Button
+var terms_btn: Button
+var privacy_btn: Button
 
 var password_visible := false
-var loading_tween: Tween
-var message_tween: Tween
+var _login_handled := false
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_PASS
-	_build_visual_layers()
-	_adjust_login_layout()
-	_style_buttons()
-	_connect_ui()
+	_setup_backdrop()
+	_add_hero_art()
+	_build_logo()
+	_build_form()
+	_build_busy_overlay()
+	_build_toast()
+	_add_version_label()
 	_connect_auth()
-	_animate_entrance()
+	_play_entrance()
 	_check_auto_login()
 
 
-func _build_visual_layers() -> void:
-	var bg := get_node_or_null("Background") as Control
-	var overlay := get_node_or_null("Overlay") as Control
+# ----------------------------------------------------------------------- UI
 
-	if bg:
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+func _build_logo() -> void:
+	logo_box = VBoxContainer.new()
+	logo_box.name = "LogoBox"
+	logo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo_box.add_theme_constant_override("separation", 0)
+	add_child(logo_box)
+	logo_box.anchor_left = 0.03
+	logo_box.anchor_top = 0.04
+	logo_box.anchor_right = 0.52
+	logo_box.anchor_bottom = 0.40
+	logo_box.offset_left = 0.0
+	logo_box.offset_top = 0.0
+	logo_box.offset_right = 0.0
+	logo_box.offset_bottom = 0.0
 
-	if overlay:
-		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gem := UI.glyph(Glyph.Kind.DIAMOND, Color(0.35, 0.72, 1.0), 44.0)
+	gem.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo_box.add_child(gem)
 
-	var panel := Panel.new()
-	panel.name = "LoginGlassPanel"
+	var line1 := UI.make_label("ETERNAL", 124, UI.GOLD_LIGHT, true)
+	line1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.style_title(line1, 12)
+	logo_box.add_child(line1)
 
-	panel.anchor_left = 0.16
-	panel.anchor_right = 0.84
-	panel.anchor_top = 0.075
-	panel.anchor_bottom = 0.925
+	var line2 := UI.make_label("LEGENDS", 148, UI.GOLD, true)
+	line2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.style_title(line2, 14)
+	logo_box.add_child(line2)
 
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var subtitle := UI.make_label("MMORPG de Fantasia Medieval", 32, Color(0.95, 0.92, 0.85, 0.9), true)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	subtitle.add_theme_constant_override("shadow_offset_y", 3)
+	logo_box.add_child(subtitle)
 
-	var glass := StyleBoxFlat.new()
-	glass.bg_color = Color(0.015, 0.028, 0.075, 0.88)
-	glass.border_color = Color(0.24, 0.62, 0.92, 0.78)
-	glass.set_border_width_all(1)
-	glass.set_corner_radius_all(20)
-	glass.shadow_color = Color(0.02, 0.35, 0.95, 0.32)
-	glass.shadow_size = 12
+	# Brilho dourado discreto pulsando no logo.
+	for label in [line1, line2]:
+		var glow := create_tween().set_loops()
+		glow.tween_property(label, "self_modulate", Color(1.15, 1.08, 0.9, 1.0), 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		glow.tween_property(label, "self_modulate", Color(1.0, 1.0, 1.0, 1.0), 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-	panel.add_theme_stylebox_override("panel", glass)
+	var tagline := UI.make_label("Sua jornada começa aqui!", 52, UI.GOLD_LIGHT, true)
+	UI.style_title(tagline, 8)
+	tagline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tagline)
+	tagline.name = "Tagline"
+	tagline.anchor_left = 0.03
+	tagline.anchor_right = 0.50
+	tagline.anchor_top = 1.0
+	tagline.anchor_bottom = 1.0
+	tagline.offset_left = 0.0
+	tagline.offset_right = 0.0
+	tagline.offset_top = -120.0
+	tagline.offset_bottom = -50.0
 
-	add_child(panel)
-	move_child(panel, 2)
 
-	var fx := Control.new()
-	fx.name = "LoginFX"
-	fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fx.set_script(load("res://scripts/ui/login_fx.gd"))
-	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+func _build_form() -> void:
+	var form := _build_framed_form(0.55, 0.06, 0.97, 0.94, 18)
 
-	add_child(fx)
-	move_child(fx, 3)
+	identifier_edit = UI.make_line_edit("E-mail ou ID do jogador", Glyph.Kind.USER)
+	identifier_edit.name = "IdentifierEdit"
+	identifier_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
+	form.add_child(identifier_edit)
 
-	main_container.mouse_filter = Control.MOUSE_FILTER_PASS
-	error_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	password_edit = UI.make_line_edit("Senha", Glyph.Kind.LOCK)
+	password_edit.name = "PasswordEdit"
+	password_edit.secret = true
+	form.add_child(password_edit)
+	show_password_btn = UI.add_eye_toggle(password_edit)
 
-	logo.text = "ETERNAL LEGENDS"
-	logo.add_theme_font_size_override("font_size", 43)
-	logo.add_theme_color_override(
-		"font_color",
-		Color(1.0, 0.82, 0.34, 1.0)
+	var options := HBoxContainer.new()
+	options.add_theme_constant_override("separation", 12)
+	form.add_child(options)
+
+	remember_check = UI.make_checkbox("Lembrar-me")
+	remember_check.button_pressed = true
+	options.add_child(remember_check)
+
+	forgot_btn = UI.make_link_button("Recuperar senha?", UI.GOLD, 28)
+	forgot_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	options.add_child(forgot_btn)
+
+	login_btn = UI.make_button("ENTRAR NO REINO", UI.BtnKind.PRIMARY, 108, 42)
+	login_btn.name = "LoginBtn"
+	form.add_child(login_btn)
+
+	form.add_child(UI.make_divider("OU"))
+
+	google_btn = UI.make_button("Entrar com Google", UI.BtnKind.SECONDARY, 96, 34)
+	google_btn.name = "GoogleBtn"
+	var g := UI.glyph(Glyph.Kind.GOOGLE, Color.WHITE, 48.0)
+	google_btn.add_child(g)
+	UI.place_left_center(g, 40.0, 48.0, 48.0)
+	form.add_child(google_btn)
+
+	register_btn = UI.make_button("CRIAR CONTA", UI.BtnKind.ACCENT, 88, 34)
+	register_btn.name = "RegisterBtn"
+	var plus := UI.glyph(Glyph.Kind.USER_PLUS, Color.WHITE, 48.0)
+	register_btn.add_child(plus)
+	UI.place_left_center(plus, 40.0, 48.0, 48.0)
+	form.add_child(register_btn)
+
+	var legal := HBoxContainer.new()
+	legal.alignment = BoxContainer.ALIGNMENT_CENTER
+	legal.add_theme_constant_override("separation", 18)
+	form.add_child(legal)
+
+	terms_btn = UI.make_link_button("Termos de Serviço", UI.TEXT_DIM, 26)
+	legal.add_child(terms_btn)
+	var bar := UI.make_label("|", 28, Color(UI.GOLD.r, UI.GOLD.g, UI.GOLD.b, 0.6))
+	legal.add_child(bar)
+	privacy_btn = UI.make_link_button("Política de Privacidade", UI.TEXT_DIM, 26)
+	legal.add_child(privacy_btn)
+
+	# Ligações dos botões e campos.
+	show_password_btn.pressed.connect(_toggle_password_visibility)
+	forgot_btn.pressed.connect(_on_forgot_pressed)
+	login_btn.pressed.connect(_on_login_pressed)
+	google_btn.pressed.connect(_on_google_pressed)
+	register_btn.pressed.connect(_on_register_pressed)
+	terms_btn.pressed.connect(_on_terms_pressed)
+	privacy_btn.pressed.connect(_on_privacy_pressed)
+	identifier_edit.text_submitted.connect(func(_t: String) -> void:
+		password_edit.grab_focus()
+	)
+	password_edit.text_submitted.connect(func(_t: String) -> void:
+		_on_login_pressed()
 	)
 
-	login_btn.text = "ENTRAR NO REINO"
-	google_btn.text = "ENTRAR COM GOOGLE"
-	show_password_btn.text = "VER"
+	_watch_fields([identifier_edit, password_edit])
 
 
-func _adjust_login_layout() -> void:
-	# Painel central mais compacto.
-	main_container.anchor_left = 0.19
-	main_container.anchor_right = 0.81
-	main_container.anchor_top = 0.075
-	main_container.anchor_bottom = 0.925
-
-	main_container.offset_left = 8
-	main_container.offset_right = -8
-	main_container.offset_top = 4
-	main_container.offset_bottom = -4
-
-	main_container.add_theme_constant_override("separation", 9)
-
-	# Campos de entrada.
-	email_edit.custom_minimum_size = Vector2(0, 46)
-	password_edit.custom_minimum_size = Vector2(0, 46)
-
-	email_edit.add_theme_font_size_override("font_size", 18)
-	password_edit.add_theme_font_size_override("font_size", 18)
-
-	# Botão de mostrar senha.
-	show_password_btn.custom_minimum_size = Vector2(65, 46)
-	show_password_btn.add_theme_font_size_override("font_size", 15)
-
-	# Textos e opções.
-	remember_check.add_theme_font_size_override("font_size", 17)
-	forgot_password_btn.add_theme_font_size_override("font_size", 16)
-
-	register_btn.add_theme_font_size_override("font_size", 17)
-	terms_btn.add_theme_font_size_override("font_size", 15)
-	privacy_btn.add_theme_font_size_override("font_size", 15)
-
-	# Botões principais.
-	login_btn.custom_minimum_size = Vector2(0, 49)
-	google_btn.custom_minimum_size = Vector2(0, 47)
-
-	login_btn.add_theme_font_size_override("font_size", 19)
-	google_btn.add_theme_font_size_override("font_size", 18)
-
-	# Legendas.
-	var subtitle := main_container.get_node_or_null("Subtitle")
-	if subtitle is Label:
-		subtitle.add_theme_font_size_override("font_size", 17)
-
-	var version := main_container.get_node_or_null("VersionLabel")
-	if version is Label:
-		version.add_theme_font_size_override("font_size", 14)
-
-	var email_label := main_container.get_node_or_null("LoginForm/EmailLabel")
-	if email_label is Label:
-		email_label.add_theme_font_size_override("font_size", 18)
-
-	var password_label := main_container.get_node_or_null("LoginForm/PasswordLabel")
-	if password_label is Label:
-		password_label.add_theme_font_size_override("font_size", 18)
-
-	var register_label := main_container.get_node_or_null("RegisterContainer/RegisterLabel")
-	if register_label is Label:
-		register_label.add_theme_font_size_override("font_size", 16)
-
-	error_label.add_theme_font_size_override("font_size", 17)
+func _play_entrance() -> void:
+	_slide_in(panel, 90.0, 0.15)
+	_slide_in(logo_box, -70.0, 0.05)
+	_stagger(form_root, 0.4)
 
 
-func _style_buttons() -> void:
-	for button in [
-		show_password_btn,
-		forgot_password_btn,
-		login_btn,
-		google_btn,
-		register_btn,
-		terms_btn,
-		privacy_btn
-	]:
-		button.mouse_filter = Control.MOUSE_FILTER_STOP
-		button.focus_mode = Control.FOCUS_ALL
-
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.035, 0.075, 0.15, 0.96)
-	normal.border_color = Color(0.18, 0.62, 0.95, 0.95)
-	normal.set_border_width_all(2)
-	normal.set_corner_radius_all(10)
-	normal.shadow_color = Color(0.0, 0.35, 0.95, 0.3)
-	normal.shadow_size = 8
-
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.055, 0.14, 0.25, 0.98)
-	hover.border_color = Color(0.55, 0.86, 1.0, 1.0)
-	hover.shadow_size = 12
-
-	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.02, 0.045, 0.10, 1.0)
-	pressed.border_color = Color(1.0, 0.78, 0.25, 1.0)
-	pressed.shadow_size = 4
-
-	for button in [login_btn, google_btn]:
-		button.add_theme_stylebox_override("normal", normal.duplicate())
-		button.add_theme_stylebox_override("hover", hover.duplicate())
-		button.add_theme_stylebox_override("pressed", pressed.duplicate())
-
-		button.add_theme_color_override(
-			"font_color",
-			Color(1.0, 0.91, 0.66, 1.0)
-		)
-
-		button.add_theme_color_override(
-			"font_hover_color",
-			Color(1.0, 1.0, 0.92, 1.0)
-		)
-
-
-func _connect_ui() -> void:
-	_connect_button(show_password_btn, _toggle_password_visibility)
-	_connect_button(forgot_password_btn, _show_forgot_password)
-	_connect_button(login_btn, _on_login_pressed)
-	_connect_button(google_btn, _on_google_login)
-	_connect_button(register_btn, _on_register_pressed)
-	_connect_button(terms_btn, _on_terms_pressed)
-	_connect_button(privacy_btn, _on_privacy_pressed)
-
-
-func _connect_button(button: Button, callback: Callable) -> void:
-	if not button.pressed.is_connected(callback):
-		button.pressed.connect(callback)
-
+# ------------------------------------------------------------------- sinais
 
 func _connect_auth() -> void:
-	if not AuthManager.auth_state_changed.is_connected(_on_auth_state_changed):
-		AuthManager.auth_state_changed.connect(_on_auth_state_changed)
-
-	if not AuthManager.auth_error.is_connected(_on_auth_error):
-		AuthManager.auth_error.connect(_on_auth_error)
-
-	if not AuthManager.auth_success.is_connected(_on_auth_success):
-		AuthManager.auth_success.connect(_on_auth_success)
-
-	if not AuthManager.password_reset_sent.is_connected(_on_password_reset_sent):
-		AuthManager.password_reset_sent.connect(_on_password_reset_sent)
-
-	if not AuthManager.password_reset_error.is_connected(_on_password_reset_error):
-		AuthManager.password_reset_error.connect(_on_password_reset_error)
+	AuthManager.auth_state_changed.connect(_on_auth_state_changed)
+	AuthManager.auth_error.connect(_on_auth_error)
+	AuthManager.auth_success.connect(_on_auth_success)
+	AuthManager.password_reset_sent.connect(_on_password_reset_sent)
+	AuthManager.password_reset_error.connect(_on_password_reset_error)
+	AuthManager.player_id_login_error.connect(_on_player_id_login_error)
 
 
-func _animate_entrance() -> void:
-	main_container.modulate.a = 0.0
-
-	var tween := create_tween().set_parallel(true)
-	tween.tween_property(main_container, "modulate:a", 1.0, 0.55)
-	tween.tween_property(
-		main_container,
-		"position:y",
-		main_container.position.y - 12.0,
-		0.55
-	)
-
-	var glow := create_tween()
-	glow.set_loops()
-	glow.tween_property(
-		logo,
-		"modulate",
-		Color(1.0, 0.9, 0.62, 1.0),
-		1.4
-	)
-	glow.tween_property(
-		logo,
-		"modulate",
-		Color(1.0, 1.0, 0.88, 1.0),
-		1.4
-	)
+func _exit_tree() -> void:
+	var pairs := [
+		[AuthManager.auth_state_changed, _on_auth_state_changed],
+		[AuthManager.auth_error, _on_auth_error],
+		[AuthManager.auth_success, _on_auth_success],
+		[AuthManager.password_reset_sent, _on_password_reset_sent],
+		[AuthManager.password_reset_error, _on_password_reset_error],
+		[AuthManager.player_id_login_error, _on_player_id_login_error]
+	]
+	for pair in pairs:
+		var sig: Signal = pair[0]
+		var cb: Callable = pair[1]
+		if sig.is_connected(cb):
+			sig.disconnect(cb)
 
 
 func _check_auto_login() -> void:
-	if AuthManager.is_authenticated():
-		_set_loading(true, "Restaurando sua jornada...")
+	if not AuthManager.is_authenticated():
+		return
+	var data: Dictionary = AuthManager.get_current_user()
+	if str(data.get("uid", "")).is_empty():
+		return
+	_set_busy(true, "Restaurando sua jornada...")
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_callback(_on_login_success.bind(data))
 
-		var data := AuthManager.get_current_user()
 
-		if not str(data.get("uid", "")).is_empty():
-			await get_tree().create_timer(0.25).timeout
-			_on_login_success(data)
-		else:
-			_set_loading(false)
-
+# ------------------------------------------------------------------- ações
 
 func _toggle_password_visibility() -> void:
 	password_visible = not password_visible
 	password_edit.secret = not password_visible
-	show_password_btn.text = "OCULTAR" if password_visible else "VER"
+	UI.set_eye_state(show_password_btn, password_visible)
 
 
-func _show_forgot_password() -> void:
-	var email := email_edit.text.strip_edges()
-
+func _on_forgot_pressed() -> void:
+	if is_busy:
+		return
+	var email := identifier_edit.text.strip_edges()
+	if email.is_empty() or not ("@" in email):
+		UI.set_field_error(identifier_edit, true)
+		identifier_edit.grab_focus()
+		if email.is_empty():
+			_show_error("Digite seu e-mail no primeiro campo para recuperar a senha.")
+		else:
+			_show_error("A recuperação de senha funciona apenas com e-mail, não com ID do jogador.")
+		return
 	if not _validate_email(email):
-		_show_error("Digite seu e-mail no campo acima para recuperar a senha.")
-		email_edit.grab_focus()
+		UI.set_field_error(identifier_edit, true)
+		_show_error("Confira o formato do seu e-mail.")
 		return
 
-	_set_loading(true, "Enviando recuperação...")
+	_set_busy(true, "Enviando recuperação...")
 	AuthManager.reset_password(email)
 
 
 func _on_login_pressed() -> void:
-	var email := email_edit.text.strip_edges()
+	if is_busy:
+		return
+	var identifier := identifier_edit.text.strip_edges()
 	var password := password_edit.text
 
-	if email.is_empty() or password.is_empty():
-		_show_error("Preencha seu e-mail e sua senha.")
+	if identifier.is_empty() or password.is_empty():
+		UI.set_field_error(identifier_edit, identifier.is_empty())
+		UI.set_field_error(password_edit, password.is_empty())
+		_show_error("Preencha seu e-mail ou ID e sua senha.")
 		return
 
-	if not _validate_email(email):
-		_show_error("Confira o formato do seu e-mail.")
-		email_edit.grab_focus()
+	_login_handled = false
+
+	# Contém "@" -> e-mail; caso contrário -> ID do jogador (métodos já existentes do AuthManager).
+	if "@" in identifier:
+		if not _validate_email(identifier):
+			UI.set_field_error(identifier_edit, true)
+			identifier_edit.grab_focus()
+			_show_error("Confira o formato do seu e-mail.")
+			return
+		_set_busy(true, "Conectando ao reino...")
+		AuthManager.sign_in_email(identifier, password, remember_check.button_pressed)
+	else:
+		if not _validate_player_id(identifier):
+			UI.set_field_error(identifier_edit, true)
+			identifier_edit.grab_focus()
+			_show_error("O ID do jogador tem de 3 a 20 letras ou números.")
+			return
+		_set_busy(true, "Conectando ao reino...")
+		AuthManager.sign_in_player_id(identifier, password, remember_check.button_pressed)
+
+
+func _on_google_pressed() -> void:
+	if is_busy:
 		return
-
-	_set_loading(true, "Conectando ao reino...")
-	AuthManager.sign_in_email(
-		email,
-		password,
-		remember_check.button_pressed
-	)
-
-
-func _on_google_login() -> void:
-	_set_loading(true, "Verificando acesso Google...")
+	_login_handled = false
+	_set_busy(true, "Verificando acesso Google...")
 	AuthManager.sign_in_google()
 
 
 func _on_register_pressed() -> void:
-	_set_loading(false)
-	UIManager.change_scene("res://scenes/register.tscn")
+	if is_busy:
+		return
+	transition_to("res://scenes/register.tscn")
 
 
 func _on_terms_pressed() -> void:
-	UIManager.change_scene("res://scenes/terms.tscn")
+	if is_busy:
+		return
+	transition_to("res://scenes/terms.tscn")
 
 
 func _on_privacy_pressed() -> void:
-	UIManager.change_scene("res://scenes/privacy.tscn")
+	if is_busy:
+		return
+	transition_to("res://scenes/privacy.tscn")
 
 
-func _validate_email(email: String) -> bool:
-	var regex := RegEx.new()
-	regex.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
-	return regex.search(email) != null
-
-
-func _set_loading(show: bool, message: String = "") -> void:
-	loading_overlay.visible = show
-
-	login_btn.disabled = show
-	google_btn.disabled = show
-	register_btn.disabled = show
-	forgot_password_btn.disabled = show
-	show_password_btn.disabled = show
-
-	if loading_tween and loading_tween.is_running():
-		loading_tween.kill()
-
-	if show:
-		loading_text.text = message
-		loading_spinner.value = 5.0
-
-		loading_tween = create_tween()
-		loading_tween.tween_property(
-			loading_spinner,
-			"value",
-			100.0,
-			1.0
-		)
-		loading_tween.set_loops()
-	else:
-		loading_spinner.value = 0.0
-
-
-func _show_error(message: String) -> void:
-	_show_message(message, Color(1.0, 0.42, 0.38, 1.0))
-
-
-func _show_success(message: String) -> void:
-	_show_message(message, Color(0.55, 1.0, 0.72, 1.0))
-
-
-func _show_message(message: String, color: Color) -> void:
-	if message_tween and message_tween.is_running():
-		message_tween.kill()
-
-	error_label.text = message
-	error_label.add_theme_color_override("font_color", color)
-	error_label.visible = true
-	error_label.modulate.a = 0.0
-
-	message_tween = create_tween()
-	message_tween.tween_property(error_label, "modulate:a", 1.0, 0.18)
-	message_tween.tween_interval(4.0)
-	message_tween.tween_property(error_label, "modulate:a", 0.0, 0.45)
-	message_tween.tween_callback(
-		func() -> void:
-			error_label.visible = false
-	)
-
+# ----------------------------------------------------------- respostas Auth
 
 func _on_auth_state_changed(user_data: Dictionary) -> void:
 	if user_data.is_empty():
-		_set_loading(false)
+		_set_busy(false)
 
 
 func _on_auth_error(code: String, message: String) -> void:
-	_set_loading(false)
+	_set_busy(false)
+	_show_error(_auth_error_text(code, message))
 
-	match code:
-		"INVALID_EMAIL":
-			_show_error("E-mail inválido.")
-		"WEAK_PASSWORD":
-			_show_error("Senha fraca. Use 8 caracteres, maiúscula, minúscula, número e símbolo.")
-		"USER_NOT_FOUND":
-			_show_error("Conta não encontrada.")
-		"WRONG_PASSWORD":
-			_show_error("Senha incorreta.")
-		"EMAIL_ALREADY_EXISTS":
-			_show_error("Este e-mail já está cadastrado.")
-		"TOO_MANY_REQUESTS":
-			_show_error("Muitas tentativas. Tente novamente mais tarde.")
-		"GOOGLE_NOT_AVAILABLE":
-			_show_error("O acesso Google ainda não foi configurado no servidor.")
-		_:
-			_show_error(message)
+
+func _on_player_id_login_error(message: String) -> void:
+	_set_busy(false)
+	_show_error(message)
 
 
 func _on_auth_success(data: Dictionary) -> void:
-	_set_loading(false)
+	# O login por ID também emite player_id_login_success; só auth_success é usado aqui
+	# para não trocar de cena duas vezes.
+	if _login_handled:
+		return
+	_login_handled = true
+	_set_busy(false)
 	_show_success("Acesso confirmado. Bem-vindo ao reino!")
-
-	await get_tree().create_timer(0.35).timeout
-	_on_login_success(data)
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_callback(_on_login_success.bind(data))
 
 
 func _on_login_success(data: Dictionary) -> void:
 	var uid := str(data.get("uid", ""))
-
 	if uid.is_empty():
+		_set_busy(false)
 		_show_error("O servidor não retornou o identificador da conta.")
 		return
 
@@ -439,33 +344,10 @@ func _on_login_success(data: Dictionary) -> void:
 
 
 func _on_password_reset_sent(email: String) -> void:
-	_set_loading(false)
+	_set_busy(false)
 	_show_success("Recuperação enviada para " + email)
 
 
 func _on_password_reset_error(error: String) -> void:
-	_set_loading(false)
+	_set_busy(false)
 	_show_error("Não foi possível recuperar a senha: " + error)
-
-
-func _exit_tree() -> void:
-	if loading_tween and loading_tween.is_running():
-		loading_tween.kill()
-
-	if message_tween and message_tween.is_running():
-		message_tween.kill()
-
-	var pairs := [
-		[AuthManager.auth_state_changed, _on_auth_state_changed],
-		[AuthManager.auth_error, _on_auth_error],
-		[AuthManager.auth_success, _on_auth_success],
-		[AuthManager.password_reset_sent, _on_password_reset_sent],
-		[AuthManager.password_reset_error, _on_password_reset_error]
-	]
-
-	for pair in pairs:
-		var signal_ref: Signal = pair[0]
-		var callback: Callable = pair[1]
-
-		if signal_ref.is_connected(callback):
-			signal_ref.disconnect(callback)
