@@ -1,11 +1,10 @@
 extends "res://scripts/ui/auth_screen_base.gd"
 ## Tela de Cadastro — Eternal Legends (tela única, sem abas nem etapas).
 ##
-## Regra da conta (usa só métodos existentes do AuthManager):
-##   - e-mail preenchido  -> AuthManager.sign_up_email(...)
-##   - ID do jogador      -> AuthManager.create_player_id(...)
-## Preencha apenas um dos dois. Sinais usados: auth_success, auth_error,
-## player_id_created e player_id_error.
+## Regra da conta:
+##   - e-mail preenchido -> AuthManager.sign_up_email(...)
+##   - ID do jogador     -> AuthManager.create_player_id(...)
+## Preencha apenas um dos dois.
 
 var email_edit: LineEdit
 var player_id_edit: LineEdit
@@ -49,7 +48,7 @@ func _build_form() -> void:
 
 	form.add_child(UI.make_divider())
 
-	# Grade 2 x 2: tudo visível ao mesmo tempo.
+	# Grade 2 x 2.
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -90,8 +89,10 @@ func _build_form() -> void:
 	var checks := HBoxContainer.new()
 	checks.add_theme_constant_override("separation", 24)
 	form.add_child(checks)
+
 	terms_check = UI.make_checkbox("Aceito os Termos de Serviço")
 	checks.add_child(terms_check)
+
 	privacy_check = UI.make_checkbox("Aceito a Política de Privacidade")
 	checks.add_child(privacy_check)
 
@@ -105,6 +106,7 @@ func _build_form() -> void:
 
 	google_btn = UI.make_button("Cadastrar com Google", UI.BtnKind.SECONDARY, 92, 32)
 	google_btn.name = "GoogleBtn"
+
 	var g := UI.glyph(Glyph.Kind.GOOGLE, Color.WHITE, 46.0)
 	google_btn.add_child(g)
 	UI.place_left_center(g, 36.0, 46.0, 46.0)
@@ -112,6 +114,7 @@ func _build_form() -> void:
 
 	back_btn = UI.make_button("VOLTAR AO LOGIN", UI.BtnKind.ACCENT, 92, 32)
 	back_btn.name = "BackBtn"
+
 	var arrow := UI.glyph(Glyph.Kind.ARROW_LEFT, Color.WHITE, 46.0)
 	back_btn.add_child(arrow)
 	UI.place_left_center(arrow, 36.0, 46.0, 46.0)
@@ -120,18 +123,23 @@ func _build_form() -> void:
 	# Ligações.
 	for eye in _eye_buttons:
 		eye.pressed.connect(_toggle_password_visibility)
+
 	register_btn.pressed.connect(_on_register_pressed)
 	google_btn.pressed.connect(_on_google_pressed)
 	back_btn.pressed.connect(_on_back_pressed)
+
 	email_edit.text_submitted.connect(func(_t: String) -> void:
 		password_edit.grab_focus()
 	)
+
 	player_id_edit.text_submitted.connect(func(_t: String) -> void:
 		password_edit.grab_focus()
 	)
+
 	password_edit.text_submitted.connect(func(_t: String) -> void:
 		confirm_edit.grab_focus()
 	)
+
 	confirm_edit.text_submitted.connect(func(_t: String) -> void:
 		_on_register_pressed()
 	)
@@ -143,10 +151,12 @@ func _labeled(caption: String, field: Control) -> VBoxContainer:
 	var cell := VBoxContainer.new()
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.add_theme_constant_override("separation", 8)
+
 	var label := UI.make_label(caption, 26, UI.GOLD_LIGHT)
 	label.clip_text = true
 	cell.add_child(label)
 	cell.add_child(field)
+
 	return cell
 
 
@@ -155,7 +165,7 @@ func _play_entrance() -> void:
 	_stagger(form_root, 0.3)
 
 
-# ------------------------------------------------------------------- sinais
+# ------------------------------------------------------------------- SINAIS
 
 func _connect_auth() -> void:
 	AuthManager.auth_error.connect(_on_auth_error)
@@ -171,31 +181,36 @@ func _exit_tree() -> void:
 		[AuthManager.player_id_created, _on_player_id_created],
 		[AuthManager.player_id_error, _on_player_id_error]
 	]
+
 	for pair in pairs:
 		var sig: Signal = pair[0]
 		var cb: Callable = pair[1]
+
 		if sig.is_connected(cb):
 			sig.disconnect(cb)
 
 
-# Botão "voltar" do Android.
+# Botão voltar do Android.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_on_back_pressed()
 
 
-# ------------------------------------------------------------------- ações
+# ------------------------------------------------------------------- AÇÕES
 
 func _on_back_pressed() -> void:
 	if is_busy:
 		return
+
 	transition_to("res://scenes/login.tscn")
 
 
 func _toggle_password_visibility() -> void:
 	password_visible = not password_visible
+
 	password_edit.secret = not password_visible
 	confirm_edit.secret = not password_visible
+
 	for eye in _eye_buttons:
 		UI.set_eye_state(eye, password_visible)
 
@@ -208,8 +223,10 @@ func _clear_errors() -> void:
 func _fail(message: String, fields: Array, focus: Control = null) -> void:
 	for field in fields:
 		UI.set_field_error(field, true)
+
 	if focus != null:
 		focus.grab_focus()
+
 	_show_error(message)
 
 
@@ -221,14 +238,22 @@ func _on_register_pressed() -> void:
 	var player_id := player_id_edit.text.strip_edges()
 	var password := password_edit.text
 	var confirmation := confirm_edit.text
+
 	_clear_errors()
 
 	if email.is_empty() and player_id.is_empty():
-		_fail("Informe um e-mail ou escolha um ID de jogador.", [email_edit, player_id_edit], email_edit)
+		_fail(
+			"Informe um e-mail ou escolha um ID de jogador.",
+			[email_edit, player_id_edit],
+			email_edit
+		)
 		return
 
 	if not email.is_empty() and not player_id.is_empty():
-		_fail("Use apenas um: e-mail OU ID do jogador. Apague um dos campos.", [email_edit, player_id_edit])
+		_fail(
+			"Use apenas um: e-mail OU ID do jogador. Apague um dos campos.",
+			[email_edit, player_id_edit]
+		)
 		return
 
 	if not email.is_empty() and not _validate_email(email):
@@ -236,15 +261,27 @@ func _on_register_pressed() -> void:
 		return
 
 	if email.is_empty() and not _validate_player_id(player_id):
-		_fail("O ID deve ter de 3 a 20 caracteres, usando apenas letras e números.", [player_id_edit], player_id_edit)
+		_fail(
+			"O ID deve ter de 3 a 20 caracteres, usando apenas letras e números.",
+			[player_id_edit],
+			player_id_edit
+		)
 		return
 
 	if password.is_empty() or confirmation.is_empty():
-		_fail("Preencha a senha e a confirmação.", [password_edit, confirm_edit], password_edit)
+		_fail(
+			"Preencha a senha e a confirmação.",
+			[password_edit, confirm_edit],
+			password_edit
+		)
 		return
 
 	if not _validate_password(password):
-		_fail("A senha precisa ter 8 caracteres, maiúscula, minúscula, número e símbolo.", [password_edit], password_edit)
+		_fail(
+			"A senha precisa ter 8 caracteres, maiúscula, minúscula, número e símbolo.",
+			[password_edit],
+			password_edit
+		)
 		return
 
 	if password != confirmation:
@@ -260,9 +297,11 @@ func _on_register_pressed() -> void:
 		return
 
 	_done = false
+
 	if not email.is_empty():
 		_creating_with_id = false
 		_set_busy(true, "Criando sua conta...")
+
 		AuthManager.sign_up_email(
 			email,
 			password,
@@ -273,35 +312,42 @@ func _on_register_pressed() -> void:
 	else:
 		_creating_with_id = true
 		_set_busy(true, "Verificando seu ID...")
+
 		AuthManager.create_player_id(player_id, password, confirmation)
 
 
 func _on_google_pressed() -> void:
 	if is_busy:
 		return
+
 	if not terms_check.button_pressed or not privacy_check.button_pressed:
 		_show_error("Aceite os Termos e a Política de Privacidade.")
 		return
+
 	_creating_with_id = false
 	_set_busy(true, "Conectando com Google...")
+
 	AuthManager.sign_in_google()
 
 
-# ----------------------------------------------------------- respostas Auth
+# ----------------------------------------------------------- RESPOSTAS AUTH
 
 func _on_auth_error(code: String, message: String) -> void:
 	_set_busy(false)
+
 	if _creating_with_id and code == "EMAIL_ALREADY_EXISTS":
 		UI.set_field_error(player_id_edit, true)
 		_show_error("Este ID de jogador já está em uso. Escolha outro.")
 		return
+
 	_show_error(_auth_error_text(code, message))
 
 
 func _on_auth_success(_user_data: Dictionary) -> void:
-	# No cadastro por ID, quem conclui é player_id_created (traz o ID).
+	# No cadastro por ID, quem conclui é player_id_created.
 	if _creating_with_id:
 		return
+
 	_finish("Conta criada com sucesso!")
 
 
@@ -314,16 +360,20 @@ func _on_player_id_error(message: String) -> void:
 	_show_error(message)
 
 
-# Mantém o fluxo original: após criar a conta volta ao login (que entra no reino
-# automaticamente, pois o AuthManager já está autenticado).
+# --------------------------------------------------------------- FINALIZAÇÃO
+
 func _finish(message: String) -> void:
 	if _done:
 		return
+
 	_done = true
 	_set_busy(false)
 	_show_success(message)
+
 	var tw := create_tween()
 	tw.tween_interval(1.1)
-	tw.tween_callback(func() -> void:
-		transition_to("res://scenes/login.tscn")
-	)
+	tw.tween_callback(_return_to_login)
+
+
+func _return_to_login() -> void:
+	transition_to("res://scenes/login.tscn")
