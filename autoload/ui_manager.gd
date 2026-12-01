@@ -33,6 +33,28 @@ func change_scene(scene_path: String) -> void:
 	else:
 		_do_change_scene(scene_path)
 
+## Troca de cena sem fade da cena inteira: a nova cena entra por cima já opaca e a
+## antiga é removida no mesmo quadro. Útil entre telas que compartilham o mesmo fundo
+## (login <-> cadastro), evitando a "piscada". change_scene() continua igual.
+func change_scene_seamless(scene_path: String) -> void:
+	if not ResourceLoader.exists(scene_path):
+		push_error("Cena não encontrada: " + scene_path)
+		return
+
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		push_error("Não foi possível carregar a cena: " + scene_path)
+		return
+
+	var new_scene := packed.instantiate()
+	get_tree().root.add_child(new_scene)
+
+	if _current_scene != null and is_instance_valid(_current_scene):
+		_current_scene.queue_free()
+
+	_current_scene = new_scene
+
+
 func _do_change_scene(scene_path: String) -> void:
 	var packed := load(scene_path) as PackedScene
 	if packed == null:
