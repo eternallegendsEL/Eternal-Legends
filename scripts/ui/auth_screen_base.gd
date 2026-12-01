@@ -35,6 +35,10 @@ var _watchdog: Timer
 
 var _leaving := false
 
+# Estado levado de uma tela para a outra na troca contínua (zoom do cenário).
+static var _carry_scale := 1.04
+static var _carry_active := false
+
 
 # ------------------------------------------------------------------- cenário
 
@@ -58,14 +62,28 @@ func _setup_backdrop() -> void:
 	dragon.set("layer_kind", "dragon")
 	scene_layer.add_child(dragon)
 
-	# Respiração lenta da câmera (zoom suave) — barata e dá vida ao cenário.
+	# Respiração lenta da câmera (zoom suave). Na troca contínua continua de onde a
+	# tela anterior parou, e os efeitos do cenário entram com fade para não "pular".
 	scene_layer.resized.connect(func() -> void:
 		scene_layer.pivot_offset = scene_layer.size * 0.5
 	)
-	scene_layer.scale = Vector2(1.04, 1.04)
-	var breathe := create_tween().set_loops()
-	breathe.tween_property(scene_layer, "scale", Vector2(1.075, 1.075), 14.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	breathe.tween_property(scene_layer, "scale", Vector2(1.04, 1.04), 14.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var start: float = clampf(_carry_scale, 1.04, 1.075)
+	scene_layer.scale = Vector2(start, start)
+	if _carry_active:
+		for fx in [glow, dragon]:
+			fx.modulate.a = 0.0
+			create_tween().tween_property(fx, "modulate:a", 1.0, 0.7)
+	_carry_active = false
+
+	var first := create_tween()
+	first.tween_property(scene_layer, "scale", Vector2(1.075, 1.075), maxf(14.0 * (1.075 - start) / 0.035, 0.05)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	first.tween_callback(_start_breathe_loop)
+
+
+func _start_breathe_loop() -> void:
+	var loop := create_tween().set_loops()
+	loop.tween_property(scene_layer, "scale", Vector2(1.04, 1.04), 14.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	loop.tween_property(scene_layer, "scale", Vector2(1.075, 1.075), 14.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _add_hero_art() -> void:
@@ -133,8 +151,8 @@ func _build_framed_form(a_left: float, a_top: float, a_right: float, a_bottom: f
 	UI.full_rect(margin)
 	margin.add_theme_constant_override("margin_left", 44)
 	margin.add_theme_constant_override("margin_right", 44)
-	margin.add_theme_constant_override("margin_top", 60)
-	margin.add_theme_constant_override("margin_bottom", 36)
+	margin.add_theme_constant_override("margin_top", 54)
+	margin.add_theme_constant_override("margin_bottom", 24)
 
 	scroll = ScrollContainer.new()
 	margin.add_child(scroll)
@@ -189,8 +207,9 @@ func _stagger(container: Control, start_delay: float = 0.35) -> void:
 			i += 1
 
 
-## Painel sai deslizando e escurecendo; depois o UIManager troca a cena (com fade).
-func transition_to(scene_path: String) -> void:
+## Painel (e logo) saem deslizando e escurecendo. Com seamless=true a próxima cena entra
+## por cima sem apagar o fundo (login <-> cadastro); com false usa o fade normal do UIManager.
+func transition_to(scene_path: String, seamless: bool = true) -> void:
 	if _leaving:
 		return
 	_leaving = true
@@ -198,9 +217,16 @@ func transition_to(scene_path: String) -> void:
 	tw.tween_property(panel, "modulate:a", 0.0, 0.22)
 	tw.tween_property(panel, "offset_left", panel.offset_left - 70.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_property(panel, "offset_right", panel.offset_right - 70.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(func() -> void:
-		UIManager.change_scene(scene_path)
-	)
+	for extra_name in ["LogoBox", "Tagline", "HeroArt"]:
+		var extra := get_node_or_null(extra_name) as Control
+		if extra != null:
+			tw.tween_property(extra, "modulate:a", 0.0, 0.22)
+	if seamless:
+		_carry_scale = scene_layer.scale.x
+		_carry_active = true
+		tw.chain().tween_callback(UIManager.change_scene_seamless.bind(scene_path))
+	else:
+		tw.chain().tween_callback(UIManager.change_scene.bind(scene_path))
 
 
 # ------------------------------------------------------------- carregamento
