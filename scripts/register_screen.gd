@@ -2,9 +2,9 @@ extends "res://scripts/ui/auth_screen_base.gd"
 ## Tela de Cadastro — Eternal Legends (tela única, sem abas nem etapas).
 ##
 ## Regra da conta (usa só métodos existentes do AuthManager):
-##   - e-mail preenchido  -> AuthManager.sign_up_email(...)
-##   - ID do jogador      -> AuthManager.create_player_id(...)
-## Preencha apenas um dos dois. Sinais usados: auth_success, auth_error,
+##   - e-mail + ID obrigatórios; a conta é identificada só pelo ID
+##     (AuthManager.create_player_id). O e-mail é guardado como contato.
+## Sinais usados: auth_success, auth_error,
 ## player_id_created e player_id_error.
 
 var email_edit: LineEdit
@@ -44,12 +44,12 @@ func _build_form() -> void:
 	UI.style_title(title, 8)
 	form.add_child(title)
 
-	email_edit = UI.make_line_edit("E-mail", Glyph.Kind.MAIL, 72.0)
+	email_edit = UI.make_line_edit("E-mail (contato)", Glyph.Kind.MAIL, 72.0)
 	email_edit.name = "EmailEdit"
 	email_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
 	form.add_child(email_edit)
 
-	player_id_edit = UI.make_line_edit("ou ID do jogador", Glyph.Kind.USER, 72.0)
+	player_id_edit = UI.make_line_edit("ID do jogador (seu login)", Glyph.Kind.USER, 72.0)
 	player_id_edit.name = "PlayerIdEdit"
 	player_id_edit.max_length = 20
 	form.add_child(player_id_edit)
@@ -67,7 +67,7 @@ func _build_form() -> void:
 	form.add_child(confirm_edit)
 
 	var hint := UI.make_label(
-		"Preencha só e-mail OU ID (com ID não há recuperação por e-mail). Senha: 8+ caracteres com maiúscula, minúscula, número e símbolo.",
+		"Você entrará no jogo pelo ID do jogador. Senha: mínimo de 6 caracteres.",
 		22, UI.TEXT_DIM
 	)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -197,19 +197,11 @@ func _on_register_pressed() -> void:
 	var confirmation := confirm_edit.text
 	_clear_errors()
 
-	if email.is_empty() and player_id.is_empty():
-		_fail("Informe um e-mail ou escolha um ID de jogador.", [email_edit, player_id_edit], email_edit)
-		return
-
-	if not email.is_empty() and not player_id.is_empty():
-		_fail("Use apenas um: e-mail OU ID do jogador. Apague um dos campos.", [email_edit, player_id_edit])
-		return
-
-	if not email.is_empty() and not _validate_email(email):
+	if email.is_empty() or not _validate_email(email):
 		_fail("Digite um endereço de e-mail válido.", [email_edit], email_edit)
 		return
 
-	if email.is_empty() and not _validate_player_id(player_id):
+	if not _validate_player_id(player_id):
 		_fail("O ID deve ter de 3 a 20 caracteres, usando apenas letras e números.", [player_id_edit], player_id_edit)
 		return
 
@@ -218,7 +210,7 @@ func _on_register_pressed() -> void:
 		return
 
 	if not _validate_password(password):
-		_fail("A senha precisa ter 8 caracteres, maiúscula, minúscula, número e símbolo.", [password_edit], password_edit)
+		_fail("A senha precisa ter pelo menos 6 caracteres.", [password_edit], password_edit)
 		return
 
 	if password != confirmation:
@@ -233,21 +225,13 @@ func _on_register_pressed() -> void:
 		_show_error("Aceite a Política de Privacidade para continuar.")
 		return
 
+	# A conta é identificada apenas pelo ID (AuthManager.create_player_id).
+	# O e-mail fica guardado como contato (GameData) após o primeiro login.
 	_done = false
-	if not email.is_empty():
-		_creating_with_id = false
-		_set_busy(true, "Criando sua conta...")
-		AuthManager.sign_up_email(
-			email,
-			password,
-			confirmation,
-			terms_check.button_pressed,
-			privacy_check.button_pressed
-		)
-	else:
-		_creating_with_id = true
-		_set_busy(true, "Verificando seu ID...")
-		AuthManager.create_player_id(player_id, password, confirmation)
+	_creating_with_id = true
+	pending_contact_email = email
+	_set_busy(true, "Criando sua conta...")
+	AuthManager.create_player_id(player_id, password, confirmation)
 
 
 func _on_google_pressed() -> void:
@@ -265,6 +249,7 @@ func _on_google_pressed() -> void:
 
 func _on_auth_error(code: String, message: String) -> void:
 	_set_busy(false)
+	pending_contact_email = ""
 	if _creating_with_id and code == "EMAIL_ALREADY_EXISTS":
 		UI.set_field_error(player_id_edit, true)
 		_show_error("Este ID de jogador já está em uso. Escolha outro.")
@@ -284,6 +269,7 @@ func _on_player_id_created(player_id: String) -> void:
 
 
 func _on_player_id_error(message: String) -> void:
+	pending_contact_email = ""
 	_set_busy(false)
 	_show_error(message)
 
