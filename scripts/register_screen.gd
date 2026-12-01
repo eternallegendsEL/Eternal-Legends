@@ -298,6 +298,4 @@ func _finish(message: String) -> void:
 	_show_success(message)
 	var tw := create_tween()
 	tw.tween_interval(1.1)
-	tw.tween_callback(func() -> void:
-		transition_to("res://scenes/login.tscn")
-	)
+	tw.tween_callback(transition_to.bind("res://scenes/login.tscn"))
