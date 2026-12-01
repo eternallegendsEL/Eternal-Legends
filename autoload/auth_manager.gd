@@ -181,7 +181,7 @@ func sign_up_email(
 		return
 
 	if not _validate_password(password):
-		auth_error.emit("WEAK_PASSWORD", "A senha precisa ter 8 caracteres, maiúscula, minúscula, número e símbolo.")
+		auth_error.emit("WEAK_PASSWORD", "A senha precisa ter pelo menos 6 caracteres.")
 		return
 
 	if password != confirm_password:
@@ -251,7 +251,7 @@ func create_player_id(player_id: String, password: String, confirm_password: Str
 		return
 
 	if not _validate_password(password):
-		player_id_error.emit("A senha precisa ter 8 caracteres, maiúscula, minúscula, número e símbolo.")
+		player_id_error.emit("A senha precisa ter pelo menos 6 caracteres.")
 		return
 
 	if password != confirm_password:
@@ -291,25 +291,8 @@ func _validate_email(email: String) -> bool:
 	return regex.search(email) != null
 
 func _validate_password(password: String) -> bool:
-	if password.length() < 8:
-		return false
-
-	var upper := RegEx.new()
-	var lower := RegEx.new()
-	var digit := RegEx.new()
-	var symbol := RegEx.new()
-
-	upper.compile("[A-Z]")
-	lower.compile("[a-z]")
-	digit.compile("[0-9]")
-	symbol.compile("[^A-Za-z0-9]")
-
-	return (
-		upper.search(password) != null
-		and lower.search(password) != null
-		and digit.search(password) != null
-		and symbol.search(password) != null
-	)
+	# Qualquer senha com 6 ou mais caracteres (mínimo exigido pelo Firebase).
+	return password.length() >= 6
 
 func _validate_player_id(player_id: String) -> bool:
 	if player_id.length() < 3 or player_id.length() > 20:
