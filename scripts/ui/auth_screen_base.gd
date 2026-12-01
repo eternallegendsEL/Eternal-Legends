@@ -35,6 +35,9 @@ var _watchdog: Timer
 
 var _leaving := false
 
+# E-mail de contato informado no cadastro; gravado no GameData após o primeiro login.
+static var pending_contact_email := ""
+
 # Estado levado de uma tela para a outra na troca contínua (zoom do cenário).
 static var _carry_scale := 1.04
 static var _carry_active := false
@@ -374,14 +377,7 @@ func _validate_player_id(player_id: String) -> bool:
 
 
 func _validate_password(password: String) -> bool:
-	if password.length() < 8:
-		return false
-	for pattern in ["[A-Z]", "[a-z]", "[0-9]", "[^A-Za-z0-9]"]:
-		var regex := RegEx.new()
-		regex.compile(pattern)
-		if regex.search(password) == null:
-			return false
-	return true
+	return password.length() >= 6
 
 
 func _auth_error_text(code: String, message: String) -> String:
@@ -389,7 +385,7 @@ func _auth_error_text(code: String, message: String) -> String:
 		"INVALID_EMAIL":
 			return "E-mail inválido."
 		"WEAK_PASSWORD":
-			return "Senha fraca. Use 8 caracteres, maiúscula, minúscula, número e símbolo."
+			return "A senha precisa ter pelo menos 6 caracteres."
 		"USER_NOT_FOUND":
 			return "Conta não encontrada."
 		"WRONG_PASSWORD":
