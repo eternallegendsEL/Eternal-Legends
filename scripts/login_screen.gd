@@ -293,13 +293,13 @@ func _on_register_pressed() -> void:
 func _on_terms_pressed() -> void:
 	if is_busy:
 		return
-	transition_to("res://scenes/terms.tscn")
+	transition_to("res://scenes/terms.tscn", false)
 
 
 func _on_privacy_pressed() -> void:
 	if is_busy:
 		return
-	transition_to("res://scenes/privacy.tscn")
+	transition_to("res://scenes/privacy.tscn", false)
 
 
 # ----------------------------------------------------------- respostas Auth
