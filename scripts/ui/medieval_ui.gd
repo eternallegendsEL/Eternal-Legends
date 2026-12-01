@@ -34,21 +34,35 @@ static var _check_off: ImageTexture
 static func get_font() -> Font:
 	if _font != null:
 		return _font
-	if not _font_tried:
-		_font_tried = true
-		if ResourceLoader.exists(FONT_PATH):
-			var loaded = load(FONT_PATH)
-			if loaded is FontFile:
-				_font = loaded
-		if _font == null:
-			var system_font := SystemFont.new()
-			system_font.font_names = PackedStringArray([
-				"Cinzel", "Trajan Pro", "Palatino Linotype", "Georgia",
-				"Noto Serif", "Times New Roman", "serif"
-			])
-			system_font.font_weight = 700
-			_font = system_font
-	return _font
+	if _font_tried:
+		return null
+	_font_tried = true
+
+	# 1) MedievalSharp, mas só se a fonte realmente tiver glifos (o arquivo do
+	#    projeto pode ser uma página HTML importada como fonte vazia).
+	if ResourceLoader.exists(FONT_PATH):
+		var loaded = load(FONT_PATH)
+		if loaded is FontFile and _font_is_usable(loaded):
+			_font = loaded
+			return _font
+
+	# 2) Fonte serifada do sistema, também validada.
+	var system_font := SystemFont.new()
+	system_font.font_names = PackedStringArray([
+		"Cinzel", "Trajan Pro", "Palatino Linotype", "Georgia",
+		"Noto Serif", "Times New Roman", "serif"
+	])
+	system_font.font_weight = 700
+	if _font_is_usable(system_font):
+		_font = system_font
+		return _font
+
+	# 3) Sem fonte válida: retorna null e os componentes usam a fonte padrão do tema.
+	return null
+
+
+static func _font_is_usable(f: Font) -> bool:
+	return f.has_char(65) and f.has_char(97) and f.has_char(0xE7) and f.has_char(0xE3)
 
 
 ## Cria um ícone vetorial (icon_glyph.gd) já configurado.
