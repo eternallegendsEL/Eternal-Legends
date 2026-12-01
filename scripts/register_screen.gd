@@ -37,30 +37,30 @@ func _ready() -> void:
 
 func _build_form() -> void:
 	# Mesma geometria do painel de login (0.55 .. 0.97 de largura).
-	var form := _build_framed_form(0.55, 0.06, 0.97, 0.94, 12)
+	var form := _build_framed_form(0.55, 0.06, 0.97, 0.94, 10)
 
-	var title := UI.make_label("CRIAR CONTA", 56, UI.GOLD_LIGHT, true)
+	var title := UI.make_label("CRIAR CONTA", 48, UI.GOLD_LIGHT, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UI.style_title(title, 8)
 	form.add_child(title)
 
-	email_edit = UI.make_line_edit("E-mail", Glyph.Kind.MAIL, 80.0)
+	email_edit = UI.make_line_edit("E-mail", Glyph.Kind.MAIL, 72.0)
 	email_edit.name = "EmailEdit"
 	email_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
 	form.add_child(email_edit)
 
-	player_id_edit = UI.make_line_edit("ou ID do jogador", Glyph.Kind.USER, 80.0)
+	player_id_edit = UI.make_line_edit("ou ID do jogador", Glyph.Kind.USER, 72.0)
 	player_id_edit.name = "PlayerIdEdit"
 	player_id_edit.max_length = 20
 	form.add_child(player_id_edit)
 
-	password_edit = UI.make_line_edit("Senha", Glyph.Kind.LOCK, 80.0)
+	password_edit = UI.make_line_edit("Senha", Glyph.Kind.LOCK, 72.0)
 	password_edit.name = "PasswordEdit"
 	password_edit.secret = true
 	_eye_buttons.append(UI.add_eye_toggle(password_edit))
 	form.add_child(password_edit)
 
-	confirm_edit = UI.make_line_edit("Confirmar senha", Glyph.Kind.LOCK, 80.0)
+	confirm_edit = UI.make_line_edit("Confirmar senha", Glyph.Kind.LOCK, 72.0)
 	confirm_edit.name = "ConfirmEdit"
 	confirm_edit.secret = true
 	_eye_buttons.append(UI.add_eye_toggle(confirm_edit))
@@ -74,13 +74,13 @@ func _build_form() -> void:
 	form.add_child(hint)
 
 	terms_check = UI.make_checkbox("Aceito os Termos de Serviço")
-	terms_check.custom_minimum_size = Vector2(0, 60)
+	terms_check.custom_minimum_size = Vector2(0, 52)
 	form.add_child(terms_check)
 	privacy_check = UI.make_checkbox("Aceito a Política de Privacidade")
-	privacy_check.custom_minimum_size = Vector2(0, 60)
+	privacy_check.custom_minimum_size = Vector2(0, 52)
 	form.add_child(privacy_check)
 
-	register_btn = UI.make_button("CRIAR CONTA", UI.BtnKind.PRIMARY, 96, 40)
+	register_btn = UI.make_button("CRIAR CONTA", UI.BtnKind.PRIMARY, 84, 38)
 	register_btn.name = "RegisterBtn"
 	form.add_child(register_btn)
 
@@ -88,14 +88,14 @@ func _build_form() -> void:
 	bottom.add_theme_constant_override("separation", 16)
 	form.add_child(bottom)
 
-	google_btn = UI.make_button("Google", UI.BtnKind.SECONDARY, 80, 30)
+	google_btn = UI.make_button("Google", UI.BtnKind.SECONDARY, 72, 30)
 	google_btn.name = "GoogleBtn"
 	var g := UI.glyph(Glyph.Kind.GOOGLE, Color.WHITE, 44.0)
 	google_btn.add_child(g)
 	UI.place_left_center(g, 28.0, 44.0, 44.0)
 	bottom.add_child(google_btn)
 
-	back_btn = UI.make_button("VOLTAR AO LOGIN", UI.BtnKind.ACCENT, 80, 26)
+	back_btn = UI.make_button("VOLTAR AO LOGIN", UI.BtnKind.ACCENT, 72, 26)
 	back_btn.name = "BackBtn"
 	var arrow := UI.glyph(Glyph.Kind.ARROW_LEFT, Color.WHITE, 40.0)
 	back_btn.add_child(arrow)
