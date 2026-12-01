@@ -96,7 +96,7 @@ func _build_logo() -> void:
 func _build_form() -> void:
 	var form := _build_framed_form(0.55, 0.06, 0.97, 0.94, 18)
 
-	identifier_edit = UI.make_line_edit("E-mail ou ID do jogador", Glyph.Kind.USER)
+	identifier_edit = UI.make_line_edit("ID do jogador", Glyph.Kind.USER)
 	identifier_edit.name = "IdentifierEdit"
 	identifier_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
 	form.add_child(identifier_edit)
@@ -230,9 +230,9 @@ func _on_forgot_pressed() -> void:
 		UI.set_field_error(identifier_edit, true)
 		identifier_edit.grab_focus()
 		if email.is_empty():
-			_show_error("Digite seu e-mail no primeiro campo para recuperar a senha.")
+			_show_error("Recuperar senha: digite o e-mail da conta no primeiro campo.")
 		else:
-			_show_error("A recuperação de senha funciona apenas com e-mail, não com ID do jogador.")
+			_show_error("Contas por ID ainda não têm recuperação de senha por e-mail.")
 		return
 	if not _validate_email(email):
 		UI.set_field_error(identifier_edit, true)
@@ -252,7 +252,7 @@ func _on_login_pressed() -> void:
 	if identifier.is_empty() or password.is_empty():
 		UI.set_field_error(identifier_edit, identifier.is_empty())
 		UI.set_field_error(password_edit, password.is_empty())
-		_show_error("Preencha seu e-mail ou ID e sua senha.")
+		_show_error("Preencha seu ID do jogador e sua senha.")
 		return
 
 	_login_handled = false
@@ -340,6 +340,12 @@ func _on_login_success(data: Dictionary) -> void:
 		return
 
 	GameData.load_player_data(uid)
+	if not pending_contact_email.is_empty():
+		GameData.set_player_data("email", pending_contact_email)
+		pending_contact_email = ""
+	var login_id := str(data.get("player_id", ""))
+	if not login_id.is_empty():
+		GameData.set_player_data("player_id", login_id)
 	UIManager.change_scene("res://scenes/main_menu.tscn")
 
 
