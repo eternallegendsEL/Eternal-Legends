@@ -225,8 +225,8 @@ func _on_debug_skip_login_pressed() -> void:
 
 	GameData.save_player_data(DEBUG_UID)
 
-	# Debug vai direto para a fazenda (sem passar pelo menu com JOGAR, MOCHILA etc.).
-	UIManager.change_scene("res://scenes/farm.tscn")
+	# Debug vai direto para a fazenda.
+	_go_to_farm()
 
 
 func _play_entrance() -> void:
@@ -405,7 +405,19 @@ func _on_login_success(data: Dictionary) -> void:
 	var login_id := str(data.get("player_id", ""))
 	if not login_id.is_empty():
 		GameData.set_player_data("player_id", login_id)
-	UIManager.change_scene("res://scenes/main_menu.tscn")
+	_go_to_farm()
+
+
+## Depois do login (ou cadastro) o jogador cai direto na fazenda.
+## Os pacotes já foram baixados na tela de carregamento; aqui só garantimos que estão montados.
+func _go_to_farm() -> void:
+	var farm_ready: bool = await ContentManager.ensure_pack("farm")
+	if not farm_ready:
+		_login_handled = false
+		_set_busy(false)
+		_show_error("Não foi possível abrir a fazenda. Verifique sua conexão e tente novamente.")
+		return
+	UIManager.change_scene("res://scenes/farm.tscn")
 
 
 func _on_password_reset_sent(email: String) -> void:
