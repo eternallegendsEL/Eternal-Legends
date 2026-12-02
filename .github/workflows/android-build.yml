@@ -198,17 +198,17 @@ jobs:
             --headless \
             --verbose \
             --path . \
-            --export-release "Android" \
-            build_output/EternalLegends-release.apk
+            --export-debug "Android" \
+            build_output/EternalLegends-debug.apk
 
-          if [ ! -s build_output/EternalLegends-release.apk ]; then
+          if [ ! -s build_output/EternalLegends-debug.apk ]; then
             echo "ERROR: APK was not generated."
             exit 1
           fi
 
           echo "===== APK SIZE ====="
-          ls -lh build_output/EternalLegends-release.apk
-          du -h build_output/EternalLegends-release.apk
+          ls -lh build_output/EternalLegends-debug.apk
+          du -h build_output/EternalLegends-debug.apk
 
       - name: Prepare content pack selections
         shell: bash
@@ -250,7 +250,6 @@ jobs:
               all_files.append("res://" + relative)
 
           farm_files = []
-
           farm_root = Path("assets/farm")
 
           if farm_root.exists():
@@ -272,6 +271,7 @@ jobs:
 
           def replace_preset_files(text, preset_number, files):
               start = text.find(f"[preset.{preset_number}]")
+
               if start < 0:
                   raise RuntimeError(f"Preset {preset_number} not found")
 
@@ -281,7 +281,6 @@ jobs:
                   next_section = len(text)
 
               section = text[start:next_section]
-
               line = "export_files=" + packed_string_array(files)
 
               if "export_files=" in section:
@@ -385,6 +384,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Eternal-Legends-Android-APK
-          path: build_output/EternalLegends-release.apk
+          path: build_output/EternalLegends-debug.apk
           if-no-files-found: error
           retention-days: 30
