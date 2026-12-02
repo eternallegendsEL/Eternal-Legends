@@ -26,6 +26,9 @@ const PROP_SCALE := 0.8
 const TREE_SCALE := 0.7
 const FENCE_SCALE := 0.8
 const CAMERA_OFFSET := Vector3(0.0, 12.5, 10.5)
+# Zoom: menor = mais perto. 1.0 = distância original. Pinça com 2 dedos (celular) ou roda do mouse (PC).
+const ZOOM_MIN := 0.25
+const ZOOM_MAX := 1.5
 
 # Mundo (x, z)
 const FENCE_MIN := Vector2(-16.0, -13.0)
@@ -105,6 +108,13 @@ class Wanderer:
 
 var _world: Node3D
 var _camera: Camera3D
+var _zoom: float = 1.0
+var _zoom_cur: float = 1.0
+var _touches: Dictionary = {}
+var _pinch_dist: float = 0.0
+var _pinched: bool = false
+var _pressing: bool = false
+var _press_pos: Vector2 = Vector2.ZERO
 var _font: Font
 var _rng := RandomNumberGenerator.new()
 
@@ -931,15 +941,76 @@ func _build_camera() -> void:
 func _update_camera(delta: float) -> void:
 	if _camera == null or _farmer == null:
 		return
-	var want := _farmer.position + CAMERA_OFFSET
+	_zoom_cur = lerpf(_zoom_cur, _zoom, 1.0 - exp(-10.0 * delta))
+	var want := _farmer.position + CAMERA_OFFSET * _zoom_cur
 	_camera.position = _camera.position.lerp(want, 1.0 - exp(-5.0 * delta))
 
 
+func _zoom_by(factor: float) -> void:
+	_zoom = clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+
+
+func _panel_open() -> bool:
+	if _shop_ui != null and _shop_ui.visible:
+		return true
+	if _backpack_ui != null and _backpack_ui.visible:
+		return true
+	return false
+
+
+## Acompanha os dedos na tela para o zoom de pinça (2 dedos).
+func _input(event: InputEvent) -> void:
+	if _panel_open():
+		return
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_touches[st.index] = st.position
+		else:
+			_touches.erase(st.index)
+		if _touches.size() >= 2:
+			_pinched = true
+			var pts: Array = _touches.values()
+			_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+		else:
+			_pinch_dist = 0.0
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if _touches.has(sd.index):
+			_touches[sd.index] = sd.position
+		if _touches.size() == 2:
+			var pts2: Array = _touches.values()
+			var d: float = (pts2[0] as Vector2).distance_to(pts2[1] as Vector2)
+			if _pinch_dist > 1.0 and d > 1.0:
+				_zoom_by(_pinch_dist / d)
+			_pinch_dist = d
+			_pinched = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMagnifyGesture:
+		var mg := event as InputEventMagnifyGesture
+		if mg.factor > 0.01:
+			_zoom_by(1.0 / mg.factor)
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			_handle_tap(mb.position)
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_by(0.88)
+			return
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_by(1.0 / 0.88)
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_pressing = true
+				_pinched = _touches.size() >= 2
+				_press_pos = mb.position
+			else:
+				# O toque só vale ao soltar o dedo (assim a pinça de 2 dedos não faz o fazendeiro andar).
+				if _pressing and not _pinched and mb.position.distance_to(_press_pos) < 30.0:
+					_handle_tap(mb.position)
+				_pressing = false
 
 
 func _handle_tap(screen: Vector2) -> void:
