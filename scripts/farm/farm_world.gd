@@ -38,15 +38,37 @@ const PLOT_ROWS := 3
 const PLOT_SPACING := 2.6
 const PLOT_ORIGIN := Vector3(0.0, 0.0, 1.0)
 
-const CROP_ORDER := ["cabbage", "tomato"]
+# Pacote "Farm Pack - Tomato" (Brady Games). Copie os arquivos para esta pasta (veja as instruções).
+const TOMATO_DIR := "res://assets/farm/tomato/"
+const TOMATO_TEX := TOMATO_DIR + "farm_tomato_pack.png"
+# Largura (em metros) que o "bloco de terra" original do pacote teria. Define a escala da planta.
+const TOMATO_BLOCK_WIDTH := 2.0
+# Em que ponto do crescimento (0 a 1) cada fase aparece: semeado, fase 1, fase 2, fase 3 (madura).
+const STAGE_AT := [0.0, 0.2, 0.5, 1.0]
+
+const SHOP_POS := Vector3(7.2, 0.0, -2.6)
+const SHOP_FRONT := Vector3(7.2, 0.0, -0.6)
+
+# "seed"/"item" são ids do catálogo da mochila (autoload Inventory). "yield" = quantos itens rende a colheita.
+# Sem "stages": usa o modelo único "model", que cresce de tamanho.
+const CROP_ORDER := ["tomato", "cabbage"]
 const CROPS = {
 	"cabbage": {
-		"name": "Repolho", "cost": 5, "sell": 12, "grow": 20.0, "xp": 6,
+		"name": "Repolho", "seed": "seed_cabbage", "item": "cabbage", "yield": 1,
+		"grow": 20.0, "xp": 6,
 		"model": "res://assets/farm/farmlite/Cabbage_01.fbx", "height": 0.55
 	},
 	"tomato": {
-		"name": "Tomate", "cost": 10, "sell": 28, "grow": 45.0, "xp": 14,
-		"model": "res://assets/farm/farmlite/TomatoPlant_01.fbx", "height": 1.0
+		"name": "Tomate", "seed": "seed_tomato", "item": "tomato", "yield": 3,
+		"grow": 45.0, "xp": 14,
+		"model": "res://assets/farm/farmlite/TomatoPlant_01.fbx", "height": 1.0,
+		"tex": TOMATO_TEX,
+		"stages": [
+			TOMATO_DIR + "DirtBox_Sown.fbx",
+			TOMATO_DIR + "DirtBox_Tomato_Phase_1.fbx",
+			TOMATO_DIR + "DirtBox_Tomato_Phase_2.fbx",
+			TOMATO_DIR + "DirtBox_Tomato_Phase_3.fbx"
+		]
 	}
 }
 
@@ -61,6 +83,7 @@ class Plot:
 	var crop: String = ""
 	var planted_at: float = 0.0
 	var plant: Node3D = null
+	var stage: int = -1
 	var label: Label3D
 	var marker: MeshInstance3D
 
@@ -87,18 +110,25 @@ var _farmer_moving: bool = false
 var _target: Vector3 = Vector3.ZERO
 var _has_target: bool = false
 var _pending: Plot = null
+var _pending_shop: bool = false
 
 var _plots: Array[Plot] = []
 var _wanderers: Array[Wanderer] = []
-var _selected_crop: String = "cabbage"
+var _selected_crop: String = "tomato"
 
 var _scene_cache: Dictionary = {}
 var _mat_cache: Dictionary = {}
 var _fence_step_cache: float = 0.0
 
-var _fallback: Dictionary = {"gold": 100, "level": 1, "xp": 0, "xp_max": 100}
+var _fallback: Dictionary = {"level": 1, "xp": 0, "xp_max": 100}
 
-var _gold_label: Label
+const ShopUI = preload("res://scripts/farm/shop_ui.gd")
+const BackpackUI = preload("res://scripts/farm/backpack_ui.gd")
+
+var _shop_ui = null
+var _backpack_ui = null
+var _seed_label: Label
+var _coin_label: Label
 var _level_label: Label
 var _xp_bar: ProgressBar
 var _seed_buttons: Dictionary = {}
@@ -113,6 +143,8 @@ func _ready() -> void:
 	if ResourceLoader.exists(FONT_PATH):
 		_font = load(FONT_PATH) as Font
 
+	Inventory.load_for(_current_uid())
+
 	_world = Node3D.new()
 	_world.name = "World"
 	add_child(_world)
@@ -121,12 +153,14 @@ func _ready() -> void:
 	_build_ground()
 	_build_fences()
 	_build_scenery()
+	_build_shop()
 	_build_plots()
 	_build_animals()
 	_build_player()
 	_build_camera()
 	_build_hud()
 	_load_farm()
+	Inventory.changed.connect(_on_inventory_changed)
 	_refresh_hud()
 	_refresh_seed_buttons()
 
@@ -149,6 +183,8 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if Inventory.changed.is_connected(_on_inventory_changed):
+		Inventory.changed.disconnect(_on_inventory_changed)
 	_save_farm()
 
 
@@ -450,6 +486,95 @@ func _build_border_trees() -> void:
 
 
 # ----------------------------------------------------------------------------
+# LOJA (barraca)
+# ----------------------------------------------------------------------------
+
+func _shop_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 1.0
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _shop_label(parent: Node3D, text: String, pos: Vector3, font_size: int, color: Color) -> void:
+	var lbl := Label3D.new()
+	lbl.text = text
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = font_size
+	lbl.pixel_size = 0.006
+	lbl.outline_size = 14
+	lbl.modulate = color
+	if _font != null:
+		lbl.font = _font
+	lbl.position = pos
+	parent.add_child(lbl)
+
+
+func _build_shop() -> void:
+	var shop := Node3D.new()
+	shop.name = "Shop"
+	shop.position = SHOP_POS
+	_world.add_child(shop)
+
+	var wood := Color(0.55, 0.36, 0.18)
+	var dark_wood := Color(0.38, 0.24, 0.12)
+	# balcão e fundo
+	_shop_box(shop, Vector3(2.8, 0.95, 0.9), Vector3(0.0, 0.475, 0.35), wood)
+	_shop_box(shop, Vector3(2.8, 1.9, 0.12), Vector3(0.0, 0.95, -0.5), dark_wood)
+	# postes
+	for sx in [-1.35, 1.35]:
+		_shop_box(shop, Vector3(0.14, 2.1, 0.14), Vector3(sx, 1.05, 0.75), dark_wood)
+		_shop_box(shop, Vector3(0.14, 2.1, 0.14), Vector3(sx, 1.05, -0.5), dark_wood)
+	# toldo listrado
+	for i in range(8):
+		var col := Color(0.82, 0.18, 0.16) if i % 2 == 0 else Color(0.96, 0.93, 0.85)
+		_shop_box(shop, Vector3(0.36, 0.08, 1.7), Vector3(-1.26 + float(i) * 0.36, 2.15, 0.2), col)
+	# mercadoria em cima do balcão
+	for i in range(5):
+		var tomato := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.14
+		sph.height = 0.28
+		tomato.mesh = sph
+		var tm := StandardMaterial3D.new()
+		tm.albedo_color = Color(0.85, 0.15, 0.1)
+		tomato.material_override = tm
+		tomato.position = Vector3(-0.9 + float(i) * 0.3, 1.09, 0.45)
+		shop.add_child(tomato)
+	_shop_box(shop, Vector3(0.7, 0.18, 0.5), Vector3(0.95, 1.04, 0.4), Color(0.7, 0.55, 0.3))
+
+	_shop_label(shop, "LOJA", Vector3(0.0, 3.0, 0.2), 80, Color(1.0, 0.86, 0.35))
+	_shop_label(shop, "toque para abrir", Vector3(0.0, 2.55, 0.2), 40, Color(1.0, 1.0, 1.0))
+
+
+func _shop_hit(p: Vector3) -> bool:
+	return absf(p.x - SHOP_POS.x) <= 1.6 and absf(p.z - SHOP_POS.z) <= 1.1
+
+
+func _go_shop() -> void:
+	_pending = null
+	_pending_shop = true
+	_move_to(SHOP_FRONT)
+
+
+func _open_shop() -> void:
+	_has_target = false
+	_shop_ui.open()
+
+
+func _open_backpack() -> void:
+	_backpack_ui.open()
+
+
+# ----------------------------------------------------------------------------
 # CANTEIROS / PLANTAS
 # ----------------------------------------------------------------------------
 
@@ -518,28 +643,101 @@ func _set_plant(p: Plot) -> void:
 	if p.plant != null:
 		p.plant.queue_free()
 		p.plant = null
+	p.stage = -1
 	if p.crop == "":
 		return
 	var info: Dictionary = CROPS[p.crop]
 	var holder := Node3D.new()
 	holder.position = p.pos + Vector3(0.0, 0.16, 0.0)
-	var model := _instance(str(info["model"]))
-	if model != null:
-		_style_model(model, FARMLITE + "Texture_01.png")
-		holder.add_child(_wrap(model, 1.0, float(info["height"]), true))
-	else:
-		var mi := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = 0.3
-		sph.height = 0.6
-		mi.mesh = sph
-		mi.position.y = 0.3
-		var mm := StandardMaterial3D.new()
-		mm.albedo_color = Color(0.3, 0.7, 0.25)
-		mi.material_override = mm
-		holder.add_child(mi)
+	var built := false
+
+	# Plantas com fases (pacote do tomate): troca de modelo conforme cresce.
+	var stages: Array = info.get("stages", [])
+	if not stages.is_empty():
+		var idx := _stage_for(p)
+		var staged := _instance(str(stages[idx]))
+		if staged != null:
+			_style_model(staged, str(info.get("tex", "")))
+			holder.add_child(_wrap_staged(staged))
+			p.stage = idx
+			built = true
+
+	# Plantas sem fases (ou se os modelos das fases não foram encontrados).
+	if not built:
+		var model := _instance(str(info["model"]))
+		if model != null:
+			_style_model(model, FARMLITE + "Texture_01.png")
+			holder.add_child(_wrap(model, 1.0, float(info["height"]), true))
+		else:
+			var mi := MeshInstance3D.new()
+			var sph := SphereMesh.new()
+			sph.radius = 0.3
+			sph.height = 0.6
+			mi.mesh = sph
+			mi.position.y = 0.3
+			var mm := StandardMaterial3D.new()
+			mm.albedo_color = Color(0.3, 0.7, 0.25)
+			mi.material_override = mm
+			holder.add_child(mi)
 	_world.add_child(holder)
 	p.plant = holder
+
+
+## Qual fase do modelo usar agora (0 = semeado ... 3 = madura).
+func _stage_for(p: Plot) -> int:
+	var info: Dictionary = CROPS[p.crop]
+	var stages: Array = info.get("stages", [])
+	if stages.is_empty():
+		return 0
+	var prog := _plot_progress(p)
+	var idx := 0
+	for i in range(STAGE_AT.size()):
+		if prog >= float(STAGE_AT[i]):
+			idx = i
+	return mini(idx, stages.size() - 1)
+
+
+## Remove o cubo de terra gigante do pacote (deixa só montinho + planta) e devolve a largura dele.
+func _strip_dirt_block(model: Node3D, holder: Node) -> float:
+	var best: MeshInstance3D = null
+	var best_w := 0.0
+	for mi in _collect_meshes(model):
+		if mi.mesh == null:
+			continue
+		var t := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != null and n != holder:
+			if n is Node3D:
+				t = (n as Node3D).transform * t
+			n = n.get_parent()
+		var sz: Vector3 = (t * mi.mesh.get_aabb()).size
+		var m := maxf(sz.x, maxf(sz.y, sz.z))
+		if m <= 0.0001:
+			continue
+		var cubic := absf(sz.x - sz.y) < m * 0.05 and absf(sz.x - sz.z) < m * 0.05 and absf(sz.y - sz.z) < m * 0.05
+		if cubic and m > best_w:
+			best_w = m
+			best = mi
+	if best != null:
+		best.mesh = null
+	return best_w
+
+
+## Coloca o modelo de uma fase no canteiro: sem o cubo, com o pé no chão e na escala certa.
+func _wrap_staged(model: Node3D) -> Node3D:
+	var holder := Node3D.new()
+	holder.add_child(model)
+	var block_w := _strip_dirt_block(model, holder)
+	var box := _calc_aabb(model, holder)
+	var k := 1.0
+	if block_w > 0.0001:
+		k = TOMATO_BLOCK_WIDTH / block_w
+	elif box.size.y > 0.0001:
+		k = 1.3 / box.size.y
+	var c := box.position + box.size * 0.5
+	model.position += Vector3(-c.x, -box.position.y, -c.z)
+	holder.scale = Vector3.ONE * k
+	return holder
 
 
 func _plot_progress(p: Plot) -> float:
@@ -562,7 +760,10 @@ func _update_plots() -> void:
 		var grow := float(info["grow"])
 		var elapsed := now - p.planted_at
 		var prog := clampf(elapsed / grow, 0.0, 1.0)
-		if p.plant != null:
+		if p.stage >= 0:
+			if _stage_for(p) != p.stage:
+				_set_plant(p)
+		elif p.plant != null:
 			p.plant.scale = Vector3.ONE * lerpf(0.25, 1.0, prog)
 		var ready := prog >= 1.0
 		p.label.visible = true
@@ -695,6 +896,14 @@ func _handle_tap(screen: Vector2) -> void:
 	var origin := _camera.project_ray_origin(screen)
 	var dir := _camera.project_ray_normal(screen)
 
+	# 0) Loja (plano na altura do balcão)
+	var hit_shop: Variant = Plane(Vector3.UP, 1.0).intersects_ray(origin, dir)
+	if hit_shop != null:
+		var hs: Vector3 = hit_shop
+		if _shop_hit(hs):
+			_go_shop()
+			return
+
 	# 1) Canteiro (plano na altura das plantas)
 	var hit_plot: Variant = Plane(Vector3.UP, 0.4).intersects_ray(origin, dir)
 	if hit_plot != null:
@@ -702,6 +911,7 @@ func _handle_tap(screen: Vector2) -> void:
 		var plot := _plot_at(hp)
 		if plot != null:
 			_pending = plot
+			_pending_shop = false
 			_move_to(plot.pos + Vector3(0.0, 0.0, 1.3))
 			return
 
@@ -711,6 +921,7 @@ func _handle_tap(screen: Vector2) -> void:
 		return
 	var hg: Vector3 = hit_ground
 	_pending = null
+	_pending_shop = false
 	_move_to(_clamp_target(hg))
 
 
@@ -751,6 +962,9 @@ func _update_player(delta: float) -> void:
 				var pl := _pending
 				_pending = null
 				_interact(pl)
+			elif _pending_shop:
+				_pending_shop = false
+				_open_shop()
 		else:
 			moving = true
 			var step := minf(PLAYER_SPEED * delta, dist)
@@ -767,19 +981,7 @@ func _update_player(delta: float) -> void:
 
 func _interact(p: Plot) -> void:
 	if p.crop == "":
-		var seed_info: Dictionary = CROPS[_selected_crop]
-		var cost := int(seed_info["cost"])
-		if not _spend_gold(cost):
-			_notify("Ouro insuficiente para plantar %s (%d)." % [str(seed_info["name"]), cost], "error")
-			return
-		p.crop = _selected_crop
-		p.planted_at = Time.get_unix_time_from_system()
-		_set_plant(p)
-		_tint(p)
-		_update_plots()
-		_save_farm()
-		_refresh_hud()
-		_notify("%s plantado!" % str(seed_info["name"]), "info")
+		_plant_selected(p)
 		return
 
 	var info: Dictionary = CROPS[p.crop]
@@ -789,9 +991,14 @@ func _interact(p: Plot) -> void:
 		_notify("%s ainda crescendo: faltam %ds." % [str(info["name"]), left], "info")
 		return
 
-	var sell := int(info["sell"])
+	# Colheita: vai para a mochila (a venda é feita na loja).
+	var item_id := str(info["item"])
+	var amount := int(info["yield"])
+	if not Inventory.can_add(item_id, amount):
+		_notify("Mochila cheia! Venda itens na loja para liberar espaço.", "error")
+		return
+	Inventory.add_item(item_id, amount)
 	var xp := int(info["xp"])
-	_add_gold(sell)
 	_add_xp(xp)
 	var crop_name := str(info["name"])
 	p.crop = ""
@@ -802,7 +1009,24 @@ func _interact(p: Plot) -> void:
 	_save_farm()
 	_save_player()
 	_refresh_hud()
-	_notify("Colheu %s: +%d ouro, +%d XP" % [crop_name, sell, xp], "success")
+	_notify("Colheu %d x %s (guardado na mochila), +%d XP" % [amount, crop_name, xp], "success")
+
+
+func _plant_selected(p: Plot) -> void:
+	var seed_info: Dictionary = CROPS[_selected_crop]
+	var seed_id := str(seed_info["seed"])
+	if Inventory.count(seed_id) <= 0:
+		_notify("Sem %s na mochila. Compre na loja!" % Inventory.item_name(seed_id), "error")
+		return
+	Inventory.remove_item(seed_id, 1)
+	p.crop = _selected_crop
+	p.planted_at = Time.get_unix_time_from_system()
+	_set_plant(p)
+	_tint(p)
+	_update_plots()
+	_save_farm()
+	_refresh_hud()
+	_notify("%s plantado!" % str(seed_info["name"]), "info")
 
 
 func _notify(message: String, type: String) -> void:
@@ -810,36 +1034,12 @@ func _notify(message: String, type: String) -> void:
 
 
 # ----------------------------------------------------------------------------
-# OURO / XP (usa o GameData; se não houver dados do jogador, usa um valor local)
+# XP (usa o GameData; se não houver dados do jogador, usa um valor local).
+# O dinheiro da fazenda não é mais "ouro": é o Aurins, guardado no autoload Inventory.
 # ----------------------------------------------------------------------------
 
 func _gd_ok() -> bool:
 	return not GameData.get_player_data().is_empty()
-
-
-func _get_gold() -> int:
-	if _gd_ok():
-		return int(GameData.get_player_data().get("currency_gold", 0))
-	return int(_fallback["gold"])
-
-
-func _spend_gold(amount: int) -> bool:
-	if _gd_ok():
-		var ok: bool = GameData.spend_gold(amount)
-		if ok:
-			_save_player()
-		return ok
-	if int(_fallback["gold"]) >= amount:
-		_fallback["gold"] = int(_fallback["gold"]) - amount
-		return true
-	return false
-
-
-func _add_gold(amount: int) -> void:
-	if _gd_ok():
-		GameData.add_gold(amount)
-	else:
-		_fallback["gold"] = int(_fallback["gold"]) + amount
 
 
 func _add_xp(amount: int) -> void:
@@ -887,6 +1087,7 @@ func _save_farm() -> void:
 		cfg.set_value("plots", str(p.index), {"crop": p.crop, "planted_at": p.planted_at})
 	cfg.set_value("farm", "selected", _selected_crop)
 	cfg.save(_farm_path())
+	Inventory.save()
 
 
 func _load_farm() -> void:
@@ -902,7 +1103,7 @@ func _load_farm() -> void:
 				p.planted_at = float(d.get("planted_at", 0.0))
 				_set_plant(p)
 				_tint(p)
-	var sel := str(cfg.get_value("farm", "selected", "cabbage"))
+	var sel := str(cfg.get_value("farm", "selected", "tomato"))
 	if CROPS.has(sel):
 		_selected_crop = sel
 	_update_plots()
@@ -949,9 +1150,10 @@ func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
 
 
 func _build_hud() -> void:
-	# --- Barra de cima: painel do jogador + VOLTAR ---
+	# --- Barra de cima: painel do jogador + LOJA + MOCHILA + VOLTAR ---
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_theme_constant_override("separation", 16)
 	add_child(top)
 
 	var panel := PanelContainer.new()
@@ -963,9 +1165,9 @@ func _build_hud() -> void:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(vb)
 
-	_gold_label = Label.new()
-	_style_label(_gold_label, 36, Color(1.0, 0.86, 0.35))
-	vb.add_child(_gold_label)
+	_coin_label = Label.new()
+	_style_label(_coin_label, 36, Color(1.0, 0.86, 0.35))
+	vb.add_child(_coin_label)
 
 	_level_label = Label.new()
 	_style_label(_level_label, 28, Color(0.95, 0.92, 0.85))
@@ -984,25 +1186,40 @@ func _build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(spacer)
 
-	var back := _make_button("VOLTAR", Vector2(260.0, 90.0), 34)
+	var shop_btn := _make_button("LOJA", Vector2(220.0, 90.0), 34)
+	shop_btn.pressed.connect(_go_shop)
+	top.add_child(shop_btn)
+
+	var bag_btn := _make_button("MOCHILA", Vector2(260.0, 90.0), 34)
+	bag_btn.pressed.connect(_open_backpack)
+	top.add_child(bag_btn)
+
+	var back := _make_button("VOLTAR", Vector2(240.0, 90.0), 34)
 	back.pressed.connect(_on_back_pressed)
 	top.add_child(back)
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
 
-	# --- Barra de baixo: sementes + dica ---
+	# --- Barra de baixo: sementes da mochila + dica ---
 	var bottom := HBoxContainer.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_constant_override("separation", 16)
 	add_child(bottom)
 
+	_seed_label = Label.new()
+	_seed_label.text = "Plantar:"
+	_seed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_seed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_label(_seed_label, 30, Color(1.0, 0.93, 0.7))
+	bottom.add_child(_seed_label)
+
 	for id in CROP_ORDER:
-		var btn := _make_button("", Vector2(400.0, 100.0), 30)
+		var btn := _make_button("", Vector2(330.0, 100.0), 30)
 		btn.pressed.connect(_select_crop.bind(str(id)))
 		bottom.add_child(btn)
 		_seed_buttons[str(id)] = btn
 
 	var hint := Label.new()
-	hint.text = "Toque no chão para andar. Toque num canteiro para plantar ou colher."
+	hint.text = "Toque no chão para andar. Toque num canteiro para plantar ou colher. Compre e venda na LOJA."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1011,6 +1228,12 @@ func _build_hud() -> void:
 	_style_label(hint, 26, Color(1.0, 1.0, 1.0))
 	bottom.add_child(hint)
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 24)
+
+	# --- Painéis (ficam escondidos até abrir) ---
+	_shop_ui = ShopUI.new()
+	add_child(_shop_ui)
+	_backpack_ui = BackpackUI.new()
+	add_child(_backpack_ui)
 
 
 func _select_crop(id: String) -> void:
@@ -1025,7 +1248,8 @@ func _refresh_seed_buttons() -> void:
 	for id in _seed_buttons.keys():
 		var btn := _seed_buttons[id] as Button
 		var info: Dictionary = CROPS[id]
-		btn.text = "%s - %d ouro" % [str(info["name"]), int(info["cost"])]
+		var stock := Inventory.count(str(info["seed"]))
+		btn.text = "%s  x%d" % [str(info["name"]), stock]
 		if str(id) == _selected_crop:
 			btn.add_theme_stylebox_override("normal", _box(Color(0.38, 0.24, 0.08, 0.97), Color(1.0, 0.88, 0.4), 6, 14))
 			btn.add_theme_stylebox_override("hover", _box(Color(0.42, 0.27, 0.1, 1.0), Color(1.0, 0.92, 0.5), 6, 14))
@@ -1034,8 +1258,12 @@ func _refresh_seed_buttons() -> void:
 			btn.add_theme_stylebox_override("hover", _box(Color(0.24, 0.15, 0.08, 0.95), Color(1.0, 0.85, 0.35), 3, 14))
 
 
+func _on_inventory_changed() -> void:
+	_refresh_hud()
+	_refresh_seed_buttons()
+
+
 func _refresh_hud() -> void:
-	var gold := _get_gold()
 	var level := int(_fallback["level"])
 	var xp := float(_fallback["xp"])
 	var xp_max := float(_fallback["xp_max"])
@@ -1044,7 +1272,7 @@ func _refresh_hud() -> void:
 		level = int(d.get("level", 1))
 		xp = float(d.get("experience", 0))
 		xp_max = float(d.get("experience_max", 100))
-	_gold_label.text = "Ouro: %d" % gold
+	_coin_label.text = "%s: %d" % [Inventory.CURRENCY_NAME, Inventory.coins]
 	_level_label.text = "Nível %d   %d / %d XP" % [level, int(xp), int(xp_max)]
 	_xp_bar.max_value = maxf(xp_max, 1.0)
 	_xp_bar.value = xp
