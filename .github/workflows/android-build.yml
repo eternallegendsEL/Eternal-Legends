@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android:
@@ -193,6 +193,62 @@ jobs:
           fi
 
           ls -lh build_output/EternalLegends-debug.apk
+
+      - name: Export downloadable content packs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build_output
+
+          godot --headless --path . --export-pack "Client Content" build_output/client-base.pck
+          godot --headless --path . --export-pack "Farm Content" build_output/farm-base.pck
+
+          test -s build_output/client-base.pck
+          test -s build_output/farm-base.pck
+
+          python3 - <<'PY'
+          import hashlib, json, os
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = "game-content"
+          packs = {}
+          for pack_id, filename in [
+              ("client", "client-base.pck"),
+              ("farm", "farm-base.pck"),
+          ]:
+              path = os.path.join("build_output", filename)
+              with open(path, "rb") as stream:
+                  digest = hashlib.sha256(stream.read()).hexdigest()
+              packs[pack_id] = {
+                  "url": f"https://github.com/{repo}/releases/download/{tag}/{filename}",
+                  "sha256": digest,
+                  "size_bytes": os.path.getsize(path),
+              }
+          manifest = {
+              "version": 1,
+              "packs": packs,
+          }
+          with open("build_output/manifest.json", "w", encoding="utf-8") as stream:
+              json.dump(manifest, stream, ensure_ascii=False, indent=2)
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+
+          ls -lh build_output/*.pck build_output/manifest.json
+
+      - name: Publish downloadable content to GitHub Releases
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: game-content
+          name: Game Content
+          body: Pacotes de conteúdo baixados pelo jogo. Publicação automática pelo GitHub Actions.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            build_output/client-base.pck
+            build_output/farm-base.pck
+            build_output/manifest.json
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4

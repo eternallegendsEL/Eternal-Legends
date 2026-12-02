@@ -18,6 +18,7 @@ extends Control
 @onready var version_label: Label = %VersionLabel
 
 var _current_user: Dictionary = {}
+var _loading_farm := false
 
 func _ready() -> void:
 	_setup_ui()
@@ -136,7 +137,22 @@ func _entrance_animation() -> void:
 		).set_ease(Tween.EASE_OUT)
 
 func _on_play_pressed() -> void:
-	UIManager.change_scene("res://scenes/farm.tscn")
+	if _loading_farm:
+		return
+	_loading_farm = true
+	play_btn.disabled = true
+	UIManager.show_loading.emit(true, "Preparando os arquivos da fazenda...")
+	var farm_ready: bool = await ContentManager.ensure_pack("farm")
+	UIManager.show_loading.emit(false, "")
+	_loading_farm = false
+	play_btn.disabled = false
+	if farm_ready:
+		UIManager.change_scene("res://scenes/farm.tscn")
+	else:
+		UIManager.show_notification.emit(
+			"Não foi possível baixar os arquivos da fazenda. Verifique sua conexão e tente novamente.",
+			"error"
+		)
 
 func _on_character_pressed() -> void:
 	UIManager.show_notification.emit(

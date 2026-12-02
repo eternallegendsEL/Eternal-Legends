@@ -11,7 +11,7 @@ var _notification_scene: PackedScene
 var _confirmation_scene: PackedScene
 
 func _ready() -> void:
-	# A cena principal (login) já foi carregada pela engine
+	# A cena inicial (bootstrap) já foi carregada pela engine
 	_current_scene = get_tree().current_scene
 	_loading_scene = load("res://scenes/ui/loading.tscn")
 	_notification_scene = load("res://scenes/ui/notification.tscn")
