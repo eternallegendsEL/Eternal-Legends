@@ -136,9 +136,7 @@ func _entrance_animation() -> void:
 		).set_ease(Tween.EASE_OUT)
 
 func _on_play_pressed() -> void:
-	UIManager.show_notification.emit("Entrando no mundo...", "info")
-	# TODO: Load game world scene
-	# UIManager.change_scene("res://scenes/game_world.tscn")
+	UIManager.change_scene("res://scenes/farm.tscn")
 
 func _on_character_pressed() -> void:
 	UIManager.show_notification.emit(

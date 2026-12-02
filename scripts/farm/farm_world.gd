@@ -1,4 +1,3 @@
-
 extends Control
 
 ## Fazendinha 3D (entrada: botão JOGAR do menu principal).
@@ -11,8 +10,10 @@ const COZY := "res://assets/farm/cozy/"
 const FARMLITE := "res://assets/farm/farmlite/"
 const TREES := "res://assets/farm/trees/"
 
-# AJUSTES RÁPIDOS
-const FACING_OFFSET := 0.0
+# ----------------------------------------------------------------------------
+# AJUSTES RÁPIDOS (se algo ficar torto, mexa só aqui)
+# ----------------------------------------------------------------------------
+const FACING_OFFSET := 0.0        # se o fazendeiro andar de costas, troque por 3.14159
 const PLAYER_SPEED := 4.5
 const FARMER_SCALE := 1.3
 const ANIMAL_SCALE := 1.0
@@ -151,7 +152,9 @@ func _exit_tree() -> void:
 	_save_farm()
 
 
+# ----------------------------------------------------------------------------
 # MODELOS
+# ----------------------------------------------------------------------------
 
 func _load_scene(path: String) -> PackedScene:
 	if _scene_cache.has(path):
@@ -310,7 +313,9 @@ func _spawn(path: String, pos: Vector3, rot_y: float, scale_factor: float,
 	return holder
 
 
+# ----------------------------------------------------------------------------
 # CENÁRIO
+# ----------------------------------------------------------------------------
 
 func _build_environment() -> void:
 	var env := Environment.new()
@@ -444,7 +449,9 @@ func _build_border_trees() -> void:
 		_spawn(TREES + kind + ".fbx", Vector3(p.x, 0.0, p.y), _rng.randf() * TAU, 1.0, h, TREES + kind + ".png")
 
 
+# ----------------------------------------------------------------------------
 # CANTEIROS / PLANTAS
+# ----------------------------------------------------------------------------
 
 func _build_plots() -> void:
 	for r in range(PLOT_ROWS):
@@ -573,7 +580,9 @@ func _bob_markers() -> void:
 			p.marker.rotation = Vector3(0.6, _time * 2.0, 0.6)
 
 
+# ----------------------------------------------------------------------------
 # ANIMAIS
+# ----------------------------------------------------------------------------
 
 func _random_pasture_point() -> Vector3:
 	return Vector3(
@@ -630,7 +639,9 @@ func _turn(node: Node3D, dir: Vector3, delta: float) -> void:
 	node.rotation.y = lerp_angle(node.rotation.y, want, 1.0 - exp(-12.0 * delta))
 
 
+# ----------------------------------------------------------------------------
 # JOGADOR / CÂMERA / TOQUE
+# ----------------------------------------------------------------------------
 
 func _build_player() -> void:
 	_farmer = _spawn(COZY + "farmer.glb", FARMER_START, 0.0, FARMER_SCALE)
@@ -697,4 +708,349 @@ func _handle_tap(screen: Vector2) -> void:
 	# 2) Chão
 	var hit_ground: Variant = Plane(Vector3.UP, 0.0).intersects_ray(origin, dir)
 	if hit_ground == null:
-	
+		return
+	var hg: Vector3 = hit_ground
+	_pending = null
+	_move_to(_clamp_target(hg))
+
+
+func _plot_at(p: Vector3) -> Plot:
+	for pl in _plots:
+		if absf(p.x - pl.pos.x) <= 1.1 and absf(p.z - pl.pos.z) <= 1.1:
+			return pl
+	return null
+
+
+func _clamp_target(t: Vector3) -> Vector3:
+	t.x = clampf(t.x, WALK_MIN.x, WALK_MAX.x)
+	t.z = clampf(t.z, WALK_MIN.y, WALK_MAX.y)
+	t.y = 0.0
+	# Não deixa o fazendeiro entrar no pasto
+	if t.x > PASTURE_MIN.x - 0.9 and t.x < PASTURE_MAX.x + 0.9 \
+			and t.z > PASTURE_MIN.y - 0.9 and t.z < PASTURE_MAX.y + 0.9:
+		t.x = PASTURE_MIN.x - 0.9
+	return t
+
+
+func _move_to(t: Vector3) -> void:
+	_target = t
+	_has_target = true
+
+
+func _update_player(delta: float) -> void:
+	if _farmer == null:
+		return
+	var moving := false
+	if _has_target:
+		var d := _target - _farmer.position
+		d.y = 0.0
+		var dist := d.length()
+		if dist < 0.1:
+			_has_target = false
+			if _pending != null:
+				var pl := _pending
+				_pending = null
+				_interact(pl)
+		else:
+			moving = true
+			var step := minf(PLAYER_SPEED * delta, dist)
+			_farmer.position += d / dist * step
+			_turn(_farmer, d, delta)
+	if moving != _farmer_moving:
+		_farmer_moving = moving
+		_anim_toggle(_farmer_ap, _farmer_anim, moving)
+
+
+# ----------------------------------------------------------------------------
+# AÇÕES (plantar / colher)
+# ----------------------------------------------------------------------------
+
+func _interact(p: Plot) -> void:
+	if p.crop == "":
+		var seed_info: Dictionary = CROPS[_selected_crop]
+		var cost := int(seed_info["cost"])
+		if not _spend_gold(cost):
+			_notify("Ouro insuficiente para plantar %s (%d)." % [str(seed_info["name"]), cost], "error")
+			return
+		p.crop = _selected_crop
+		p.planted_at = Time.get_unix_time_from_system()
+		_set_plant(p)
+		_tint(p)
+		_update_plots()
+		_save_farm()
+		_refresh_hud()
+		_notify("%s plantado!" % str(seed_info["name"]), "info")
+		return
+
+	var info: Dictionary = CROPS[p.crop]
+	var prog := _plot_progress(p)
+	if prog < 1.0:
+		var left := int(ceil(float(info["grow"]) * (1.0 - prog)))
+		_notify("%s ainda crescendo: faltam %ds." % [str(info["name"]), left], "info")
+		return
+
+	var sell := int(info["sell"])
+	var xp := int(info["xp"])
+	_add_gold(sell)
+	_add_xp(xp)
+	var crop_name := str(info["name"])
+	p.crop = ""
+	p.planted_at = 0.0
+	_set_plant(p)
+	_tint(p)
+	_update_plots()
+	_save_farm()
+	_save_player()
+	_refresh_hud()
+	_notify("Colheu %s: +%d ouro, +%d XP" % [crop_name, sell, xp], "success")
+
+
+func _notify(message: String, type: String) -> void:
+	UIManager.show_notification.emit(message, type)
+
+
+# ----------------------------------------------------------------------------
+# OURO / XP (usa o GameData; se não houver dados do jogador, usa um valor local)
+# ----------------------------------------------------------------------------
+
+func _gd_ok() -> bool:
+	return not GameData.get_player_data().is_empty()
+
+
+func _get_gold() -> int:
+	if _gd_ok():
+		return int(GameData.get_player_data().get("currency_gold", 0))
+	return int(_fallback["gold"])
+
+
+func _spend_gold(amount: int) -> bool:
+	if _gd_ok():
+		var ok: bool = GameData.spend_gold(amount)
+		if ok:
+			_save_player()
+		return ok
+	if int(_fallback["gold"]) >= amount:
+		_fallback["gold"] = int(_fallback["gold"]) - amount
+		return true
+	return false
+
+
+func _add_gold(amount: int) -> void:
+	if _gd_ok():
+		GameData.add_gold(amount)
+	else:
+		_fallback["gold"] = int(_fallback["gold"]) + amount
+
+
+func _add_xp(amount: int) -> void:
+	if _gd_ok():
+		GameData.add_experience(amount)
+		return
+	_fallback["xp"] = int(_fallback["xp"]) + amount
+	while int(_fallback["xp"]) >= int(_fallback["xp_max"]):
+		_fallback["xp"] = int(_fallback["xp"]) - int(_fallback["xp_max"])
+		_fallback["level"] = int(_fallback["level"]) + 1
+		_fallback["xp_max"] = int(int(_fallback["xp_max"]) * 1.5)
+
+
+func _current_uid() -> String:
+	var uid := str(AuthManager.get_current_user().get("uid", ""))
+	if uid.is_empty():
+		uid = str(GameData.get_player_data().get("uid", ""))
+	return uid
+
+
+func _save_player() -> void:
+	if not _gd_ok():
+		return
+	var uid := _current_uid()
+	if uid != "":
+		GameData.save_player_data(uid)
+
+
+# ----------------------------------------------------------------------------
+# SALVAR / CARREGAR FAZENDA
+# ----------------------------------------------------------------------------
+
+func _farm_path() -> String:
+	var uid := _current_uid()
+	if uid.is_empty():
+		uid = "local"
+	return "user://farm_%s.cfg" % uid
+
+
+func _save_farm() -> void:
+	if _plots.is_empty():
+		return
+	var cfg := ConfigFile.new()
+	for p in _plots:
+		cfg.set_value("plots", str(p.index), {"crop": p.crop, "planted_at": p.planted_at})
+	cfg.set_value("farm", "selected", _selected_crop)
+	cfg.save(_farm_path())
+
+
+func _load_farm() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(_farm_path()) != OK:
+		return
+	for p in _plots:
+		var d = cfg.get_value("plots", str(p.index), {})
+		if d is Dictionary:
+			var crop := str(d.get("crop", ""))
+			if CROPS.has(crop):
+				p.crop = crop
+				p.planted_at = float(d.get("planted_at", 0.0))
+				_set_plant(p)
+				_tint(p)
+	var sel := str(cfg.get_value("farm", "selected", "cabbage"))
+	if CROPS.has(sel):
+		_selected_crop = sel
+	_update_plots()
+
+
+# ----------------------------------------------------------------------------
+# HUD
+# ----------------------------------------------------------------------------
+
+func _box(bg: Color, border: Color, border_w: int, radius: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(14.0)
+	return sb
+
+
+func _style_label(lbl: Label, size: int, color: Color) -> void:
+	if _font != null:
+		lbl.add_theme_font_override("font", _font)
+	lbl.add_theme_font_size_override("font_size", size)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	lbl.add_theme_constant_override("outline_size", 6)
+
+
+func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.focus_mode = Control.FOCUS_NONE
+	if _font != null:
+		b.add_theme_font_override("font", _font)
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", Color(1.0, 0.93, 0.7))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 1.0, 1.0))
+	b.add_theme_stylebox_override("normal", _box(Color(0.16, 0.10, 0.06, 0.92), Color(0.85, 0.68, 0.25), 3, 14))
+	b.add_theme_stylebox_override("hover", _box(Color(0.24, 0.15, 0.08, 0.95), Color(1.0, 0.85, 0.35), 3, 14))
+	b.add_theme_stylebox_override("pressed", _box(Color(0.32, 0.2, 0.1, 1.0), Color(1.0, 0.9, 0.5), 4, 14))
+	return b
+
+
+func _build_hud() -> void:
+	# --- Barra de cima: painel do jogador + VOLTAR ---
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top)
+
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", _box(Color(0.08, 0.05, 0.03, 0.8), Color(0.85, 0.68, 0.25), 3, 14))
+	top.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vb)
+
+	_gold_label = Label.new()
+	_style_label(_gold_label, 36, Color(1.0, 0.86, 0.35))
+	vb.add_child(_gold_label)
+
+	_level_label = Label.new()
+	_style_label(_level_label, 28, Color(0.95, 0.92, 0.85))
+	vb.add_child(_level_label)
+
+	_xp_bar = ProgressBar.new()
+	_xp_bar.custom_minimum_size = Vector2(340.0, 22.0)
+	_xp_bar.show_percentage = false
+	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_xp_bar.add_theme_stylebox_override("background", _box(Color(0.1, 0.08, 0.06, 0.9), Color(0.4, 0.3, 0.15), 2, 8))
+	_xp_bar.add_theme_stylebox_override("fill", _box(Color(0.9, 0.7, 0.2, 1.0), Color(0.9, 0.7, 0.2, 1.0), 0, 8))
+	vb.add_child(_xp_bar)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(spacer)
+
+	var back := _make_button("VOLTAR", Vector2(260.0, 90.0), 34)
+	back.pressed.connect(_on_back_pressed)
+	top.add_child(back)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
+
+	# --- Barra de baixo: sementes + dica ---
+	var bottom := HBoxContainer.new()
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_theme_constant_override("separation", 16)
+	add_child(bottom)
+
+	for id in CROP_ORDER:
+		var btn := _make_button("", Vector2(400.0, 100.0), 30)
+		btn.pressed.connect(_select_crop.bind(str(id)))
+		bottom.add_child(btn)
+		_seed_buttons[str(id)] = btn
+
+	var hint := Label.new()
+	hint.text = "Toque no chão para andar. Toque num canteiro para plantar ou colher."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_label(hint, 26, Color(1.0, 1.0, 1.0))
+	bottom.add_child(hint)
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 24)
+
+
+func _select_crop(id: String) -> void:
+	if not CROPS.has(id):
+		return
+	_selected_crop = id
+	_refresh_seed_buttons()
+	_save_farm()
+
+
+func _refresh_seed_buttons() -> void:
+	for id in _seed_buttons.keys():
+		var btn := _seed_buttons[id] as Button
+		var info: Dictionary = CROPS[id]
+		btn.text = "%s - %d ouro" % [str(info["name"]), int(info["cost"])]
+		if str(id) == _selected_crop:
+			btn.add_theme_stylebox_override("normal", _box(Color(0.38, 0.24, 0.08, 0.97), Color(1.0, 0.88, 0.4), 6, 14))
+			btn.add_theme_stylebox_override("hover", _box(Color(0.42, 0.27, 0.1, 1.0), Color(1.0, 0.92, 0.5), 6, 14))
+		else:
+			btn.add_theme_stylebox_override("normal", _box(Color(0.16, 0.10, 0.06, 0.92), Color(0.55, 0.43, 0.2), 3, 14))
+			btn.add_theme_stylebox_override("hover", _box(Color(0.24, 0.15, 0.08, 0.95), Color(1.0, 0.85, 0.35), 3, 14))
+
+
+func _refresh_hud() -> void:
+	var gold := _get_gold()
+	var level := int(_fallback["level"])
+	var xp := float(_fallback["xp"])
+	var xp_max := float(_fallback["xp_max"])
+	if _gd_ok():
+		var d: Dictionary = GameData.get_player_data()
+		level = int(d.get("level", 1))
+		xp = float(d.get("experience", 0))
+		xp_max = float(d.get("experience_max", 100))
+	_gold_label.text = "Ouro: %d" % gold
+	_level_label.text = "Nível %d   %d / %d XP" % [level, int(xp), int(xp_max)]
+	_xp_bar.max_value = maxf(xp_max, 1.0)
+	_xp_bar.value = xp
+
+
+func _on_back_pressed() -> void:
+	_save_farm()
+	_save_player()
+	UIManager.change_scene(MENU_SCENE)
