@@ -11,9 +11,17 @@ const DARK := Color(0.1, 0.065, 0.04, 0.97)
 const ERROR_COLOR := Color(1.0, 0.45, 0.4)
 
 
+## Devolve a fonte medieval só se ela for REAL e tiver as letras (A, a, ç, ã).
+## Se o arquivo estiver quebrado (ex.: página HTML salva como .ttf), devolve null
+## e os textos usam a fonte padrão do Godot, que sempre aparece.
 static func font() -> Font:
-	if ResourceLoader.exists(FONT_PATH):
-		return load(FONT_PATH) as Font
+	if not ResourceLoader.exists(FONT_PATH):
+		return null
+	var loaded = load(FONT_PATH)
+	if loaded is Font:
+		var f: Font = loaded
+		if f.has_char(65) and f.has_char(97) and f.has_char(0xE7) and f.has_char(0xE3):
+			return f
 	return null
 
 
