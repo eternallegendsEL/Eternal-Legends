@@ -50,56 +50,69 @@ jobs:
         shell: bash
         run: |
           set -e
+
           sdkmanager --version
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-${ANDROID_API_LEVEL}" \
             "build-tools;${ANDROID_BUILD_TOOLS}" \
             "ndk;${ANDROID_NDK_VERSION}"
+
           echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Download Godot 4.3
         shell: bash
         run: |
           set -e
+
           mkdir -p "$RUNNER_TEMP/godot"
+
           wget -q \
             "https://github.com/godotengine/godot-builds/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
             -O "$RUNNER_TEMP/godot/godot.zip"
+
           unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot"
+
           GODOT_BINARY=$(find "$RUNNER_TEMP/godot" -maxdepth 1 -type f -name "Godot_v*linux.x86_64" | head -n 1)
+
           if [ -z "$GODOT_BINARY" ]; then
             echo "ERROR: Godot executable not found."
             exit 1
           fi
+
           chmod +x "$GODOT_BINARY"
           sudo mv "$GODOT_BINARY" /usr/local/bin/godot
+
           godot --version
 
       - name: Download Godot Android Export Templates
         shell: bash
         run: |
           set -e
+
           TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_VERSION}"
+
           mkdir -p "$RUNNER_TEMP/godot-templates" "$TEMPLATE_DIR"
+
           wget -q \
             "https://github.com/godotengine/godot-builds/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
             -O "$RUNNER_TEMP/godot-templates/templates.tpz"
+
           unzip -q "$RUNNER_TEMP/godot-templates/templates.tpz" -d "$RUNNER_TEMP/godot-templates"
-          if [ ! -d "$RUNNER_TEMP/godot-templates/templates" ]; then
-            echo "ERROR: Export templates directory not found."
-            exit 1
-          fi
+
           cp -a "$RUNNER_TEMP/godot-templates/templates/." "$TEMPLATE_DIR/"
+
           echo "${GODOT_TEMPLATE_VERSION}" > "$TEMPLATE_DIR/version.txt"
-          ls -lah "$TEMPLATE_DIR"
 
       - name: Configure Android Debug Keystore
         shell: bash
         run: |
           set -e
+
           mkdir -p "$RUNNER_TEMP/android"
+
           keytool -genkeypair \
             -v \
             -keystore "$RUNNER_TEMP/android/debug.keystore" \
@@ -110,6 +123,7 @@ jobs:
             -keysize 2048 \
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
+
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
@@ -121,6 +135,7 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
           java -version
           ls "$ANDROID_HOME"
           ls "$ANDROID_HOME/ndk/${ANDROID_NDK_VERSION}"
@@ -129,7 +144,9 @@ jobs:
         shell: bash
         run: |
           set -e
+
           mkdir -p "$HOME/.config/godot"
+
           cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
 
@@ -140,6 +157,7 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF
+
           sed -i 's/^          //' "$HOME/.config/godot/editor_settings-4.3.tres"
 
       - name: Validate Godot Scripts and Import Project
@@ -160,45 +178,148 @@ jobs:
         shell: bash
         run: |
           set -e
-          test -f project.godot || {
-            echo "ERROR: project.godot not found."
-            exit 1
-          }
-          test -f export_presets.cfg || {
-            echo "ERROR: export_presets.cfg not found."
-            exit 1
-          }
-          grep -q 'name="Android"' export_presets.cfg || {
-            echo "ERROR: Android export preset not found."
-            exit 1
-          }
-          echo "Android export preset found."
+
+          test -f project.godot
+          test -f export_presets.cfg
+
+          grep -q 'name="Android"' export_presets.cfg
+          grep -q 'architectures/arm64-v8a=true' export_presets.cfg
+
+          echo "Android preset validated."
 
       - name: Export Android APK
         shell: bash
         run: |
           set -euo pipefail
+
           mkdir -p build_output
 
           godot \
             --headless \
             --verbose \
             --path . \
-            --export-debug "Android" \
-            build_output/EternalLegends-debug.apk
+            --export-release "Android" \
+            build_output/EternalLegends-release.apk
 
-          if [ ! -s build_output/EternalLegends-debug.apk ]; then
+          if [ ! -s build_output/EternalLegends-release.apk ]; then
             echo "ERROR: APK was not generated."
             exit 1
           fi
 
-          ls -lh build_output/EternalLegends-debug.apk
+          echo "===== APK SIZE ====="
+          ls -lh build_output/EternalLegends-release.apk
+          du -h build_output/EternalLegends-release.apk
+
+      - name: Prepare content pack selections
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          config_path = Path("export_presets.cfg")
+          config = config_path.read_text(encoding="utf-8")
+
+          ignored = {
+              ".git",
+              ".godot",
+              "build_output",
+              ".github",
+              "android",
+          }
+
+          all_files = []
+
+          for path in Path(".").rglob("*"):
+              if not path.is_file():
+                  continue
+
+              relative = path.as_posix()
+
+              if any(part in ignored for part in path.parts):
+                  continue
+
+              if relative.startswith("assets/farm/"):
+                  continue
+
+              if path.name.startswith("."):
+                  continue
+
+              all_files.append("res://" + relative)
+
+          farm_files = []
+
+          farm_root = Path("assets/farm")
+
+          if farm_root.exists():
+              for path in farm_root.rglob("*"):
+                  if not path.is_file():
+                      continue
+
+                  if any(part.startswith(".") for part in path.parts):
+                      continue
+
+                  farm_files.append("res://" + path.as_posix())
+
+          def packed_string_array(items):
+              escaped = [
+                  '"' + item.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                  for item in sorted(set(items))
+              ]
+              return "PackedStringArray(" + ", ".join(escaped) + ")"
+
+          def replace_preset_files(text, preset_number, files):
+              start = text.find(f"[preset.{preset_number}]")
+              if start < 0:
+                  raise RuntimeError(f"Preset {preset_number} not found")
+
+              next_section = text.find("\n[preset.", start + 1)
+
+              if next_section < 0:
+                  next_section = len(text)
+
+              section = text[start:next_section]
+
+              line = "export_files=" + packed_string_array(files)
+
+              if "export_files=" in section:
+                  section = re.sub(
+                      r"^export_files=.*$",
+                      lambda _: line,
+                      section,
+                      count=1,
+                      flags=re.MULTILINE,
+                  )
+              else:
+                  section = section.replace(
+                      'export_filter="resources"',
+                      'export_filter="resources"\n' + line,
+                      1,
+                  )
+
+              return text[:start] + section + text[next_section:]
+
+          config = replace_preset_files(config, 1, all_files)
+          config = replace_preset_files(config, 2, farm_files)
+
+          config_path.write_text(config, encoding="utf-8")
+
+          print("Client files:", len(all_files))
+          print("Farm files:", len(farm_files))
+
+          if not all_files:
+              raise RuntimeError("Client content selection is empty")
+
+          if not farm_files:
+              raise RuntimeError("Farm content selection is empty")
+          PY
 
       - name: Export downloadable content packs
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p build_output
 
           godot --headless --path . --export-pack "Client Content" build_output/client-base.pck
           godot --headless --path . --export-pack "Farm Content" build_output/farm-base.pck
@@ -207,28 +328,38 @@ jobs:
           test -s build_output/farm-base.pck
 
           python3 - <<'PY'
-          import hashlib, json, os
+          import hashlib
+          import json
+          import os
+
           repo = os.environ["GITHUB_REPOSITORY"]
           tag = "game-content"
+
           packs = {}
+
           for pack_id, filename in [
               ("client", "client-base.pck"),
               ("farm", "farm-base.pck"),
           ]:
               path = os.path.join("build_output", filename)
+
               with open(path, "rb") as stream:
                   digest = hashlib.sha256(stream.read()).hexdigest()
+
               packs[pack_id] = {
                   "url": f"https://github.com/{repo}/releases/download/{tag}/{filename}",
                   "sha256": digest,
                   "size_bytes": os.path.getsize(path),
               }
+
           manifest = {
               "version": 1,
               "packs": packs,
           }
+
           with open("build_output/manifest.json", "w", encoding="utf-8") as stream:
               json.dump(manifest, stream, ensure_ascii=False, indent=2)
+
           print(json.dumps(manifest, ensure_ascii=False, indent=2))
           PY
 
@@ -254,6 +385,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Eternal-Legends-Android-APK
-          path: build_output/EternalLegends-debug.apk
+          path: build_output/EternalLegends-release.apk
           if-no-files-found: error
           retention-days: 30
