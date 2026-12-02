@@ -62,7 +62,8 @@ const CROPS = {
 		"name": "Tomate", "seed": "seed_tomato", "item": "tomato", "yield": 3,
 		"grow": 45.0, "xp": 14,
 		"model": "res://assets/farm/farmlite/TomatoPlant_01.fbx", "height": 1.0,
-		"tex": TOMATO_TEX,
+		# Sem "tex": os modelos do pacote usam cores próprias (terra marrom, folha verde, tomate vermelho).
+		# O arquivo farm_tomato_pack.png é só a imagem de capa do pacote, NÃO é textura.
 		"stages": [
 			TOMATO_DIR + "DirtBox_Sown.fbx",
 			TOMATO_DIR + "DirtBox_Tomato_Phase_1.fbx",
@@ -137,11 +138,23 @@ var _time: float = 0.0
 var _tick: float = 0.0
 
 
+## Só usa a fonte medieval se for uma fonte de verdade (com A, a, ç, ã).
+## Se o arquivo .ttf estiver quebrado, devolve null e vale a fonte padrão do Godot.
+func _load_valid_font() -> Font:
+	if not ResourceLoader.exists(FONT_PATH):
+		return null
+	var loaded = load(FONT_PATH)
+	if loaded is Font:
+		var f: Font = loaded
+		if f.has_char(65) and f.has_char(97) and f.has_char(0xE7) and f.has_char(0xE3):
+			return f
+	return null
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rng.seed = 20261201
-	if ResourceLoader.exists(FONT_PATH):
-		_font = load(FONT_PATH) as Font
+	_font = _load_valid_font()
 
 	Inventory.load_for(_current_uid())
 
@@ -359,14 +372,14 @@ func _build_environment() -> void:
 	env.background_color = Color(0.55, 0.78, 0.95)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.86, 0.9, 0.97)
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.4
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
-	sun.light_energy = 1.1
+	sun.light_energy = 0.85
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 30.0
 	_world.add_child(sun)
