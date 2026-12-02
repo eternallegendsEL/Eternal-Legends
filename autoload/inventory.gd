@@ -16,26 +16,37 @@ const SAVE_PATH := "user://inventory_%s.cfg"
 
 # Catálogo de itens. "buy" = preço na loja (0 = não vende na loja), "sell" = quanto a loja paga.
 # Para criar um item novo, basta adicionar uma entrada aqui.
+# "category" define a aba da loja: seeds, fruits, vegetables, tools, materials ou other
+# (veja as categorias em scripts/farm/shop_catalog.gd).
+# "icon" escolhe o desenho: seed, tomato, cabbage, fruit, tool, material ou bag.
+# Opcional: "texture": "res://caminho/da_imagem.png" usa uma imagem como ícone.
+#
+# MODELO PARA COPIAR (tire o # do começo de cada linha para ativar):
+#	"hoe": {
+#		"name": "Enxada",
+#		"desc": "Ferramenta para preparar a terra.",
+#		"category": "tools", "icon": "tool", "tint": Color(0.7, 0.7, 0.75), "buy": 40, "sell": 15
+#	},
 const ITEMS := {
 	"seed_tomato": {
 		"name": "Semente de Tomate",
 		"desc": "Plante em um canteiro vazio. Cresce em 45 segundos e rende 3 tomates.",
-		"icon": "seed", "tint": Color(0.86, 0.2, 0.15), "buy": 10, "sell": 4
+		"category": "seeds", "icon": "seed", "tint": Color(0.86, 0.2, 0.15), "buy": 10, "sell": 4
 	},
 	"tomato": {
 		"name": "Tomate",
 		"desc": "Tomate fresco da sua horta. Venda na loja por Aurins.",
-		"icon": "tomato", "tint": Color(0.86, 0.2, 0.15), "buy": 0, "sell": 10
+		"category": "vegetables", "icon": "tomato", "tint": Color(0.86, 0.2, 0.15), "buy": 0, "sell": 10
 	},
 	"seed_cabbage": {
 		"name": "Semente de Repolho",
 		"desc": "Plante em um canteiro vazio. Cresce em 20 segundos e rende 1 repolho.",
-		"icon": "seed", "tint": Color(0.45, 0.75, 0.3), "buy": 5, "sell": 2
+		"category": "seeds", "icon": "seed", "tint": Color(0.45, 0.75, 0.3), "buy": 5, "sell": 2
 	},
 	"cabbage": {
 		"name": "Repolho",
 		"desc": "Repolho crocante. Venda na loja por Aurins.",
-		"icon": "cabbage", "tint": Color(0.5, 0.78, 0.35), "buy": 0, "sell": 12
+		"category": "vegetables", "icon": "cabbage", "tint": Color(0.5, 0.78, 0.35), "buy": 0, "sell": 12
 	}
 }
 
@@ -97,6 +108,18 @@ func item_name(item_id: String) -> String:
 	if ITEMS.has(item_id):
 		return str(ITEMS[item_id]["name"])
 	return item_id
+
+
+## Categoria do item (usada pelas abas da loja). Sem categoria = "other".
+func item_category(item_id: String) -> String:
+	if ITEMS.has(item_id):
+		return str(ITEMS[item_id].get("category", "other"))
+	return "other"
+
+
+## Quantos espaços da mochila estão ocupados.
+func used_slots() -> int:
+	return stacks.size()
 
 
 func count(item_id: String) -> int:
