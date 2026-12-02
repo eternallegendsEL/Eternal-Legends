@@ -65,6 +65,7 @@ FirebaseManager="*res://autoload/firebase_manager.gd"
 AuthManager="*res://autoload/auth_manager.gd"
 UIManager="*res://autoload/ui_manager.gd"
 GameData="*res://autoload/game_data.gd"
+Inventory="*res://autoload/inventory.gd"
 
 [physics]
 
