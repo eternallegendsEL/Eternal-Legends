@@ -10,7 +10,7 @@ const COZY := "res://assets/farm/cozy/"
 # Imagens dos botões da barra de cima. Se o arquivo não existir, aparece o botão de texto normal.
 const BTN_SHOP_IMG := "res://assets/ui/btn_loja.png"
 const BTN_BAG_IMG := "res://assets/ui/btn_mochila.png"
-const BTN_IMG_SIZE := Vector2(250.0, 100.0)
+const BTN_IMG_SIZE := Vector2(200.0, 150.0)
 const FARMLITE := "res://assets/farm/farmlite/"
 const TREES := "res://assets/farm/trees/"
 
