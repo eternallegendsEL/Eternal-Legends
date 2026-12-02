@@ -7,6 +7,10 @@ extends Control
 const MENU_SCENE := "res://scenes/main_menu.tscn"
 const FONT_PATH := "res://assets/fonts/MedievalSharp-Regular.ttf"
 const COZY := "res://assets/farm/cozy/"
+# Imagens dos botões da barra de cima. Se o arquivo não existir, aparece o botão de texto normal.
+const BTN_SHOP_IMG := "res://assets/ui/btn_loja.png"
+const BTN_BAG_IMG := "res://assets/ui/btn_mochila.png"
+const BTN_IMG_SIZE := Vector2(250.0, 100.0)
 const FARMLITE := "res://assets/farm/farmlite/"
 const TREES := "res://assets/farm/trees/"
 
@@ -372,14 +376,14 @@ func _build_environment() -> void:
 	env.background_color = Color(0.55, 0.78, 0.95)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.86, 0.9, 0.97)
-	env.ambient_light_energy = 0.4
+	env.ambient_light_energy = 0.35
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_world.add_child(we)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
-	sun.light_energy = 0.85
+	sun.light_energy = 0.7
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 30.0
 	_world.add_child(sun)
@@ -671,6 +675,7 @@ func _set_plant(p: Plot) -> void:
 		var staged := _instance(str(stages[idx]))
 		if staged != null:
 			_style_model(staged, str(info.get("tex", "")))
+			_paint_tomato_pack(staged)
 			holder.add_child(_wrap_staged(staged))
 			p.stage = idx
 			built = true
@@ -694,6 +699,40 @@ func _set_plant(p: Plot) -> void:
 			holder.add_child(mi)
 	_world.add_child(holder)
 	p.plant = holder
+
+
+## Garante as cores do pacote do tomate (terra, folha, tomate), mesmo que o Godot
+## não traga as cores do arquivo .fbx. Reconhece pelo nome do material.
+func _paint_tomato_pack(model: Node3D) -> void:
+	for mi in _collect_meshes(model):
+		if mi.mesh == null:
+			continue
+		for s in range(mi.mesh.get_surface_count()):
+			var src := mi.mesh.surface_get_material(s)
+			if src == null:
+				continue
+			var nm := str(src.resource_name).to_lower()
+			var col := Color(0.0, 0.0, 0.0, 0.0)
+			if nm.begins_with("tomato"):
+				col = Color(0.85, 0.12, 0.07)
+			elif nm.begins_with("plant"):
+				col = Color(0.25, 0.65, 0.12)
+			elif nm.begins_with("dirt.001"):
+				col = Color(0.235, 0.13, 0.062)
+			elif nm.begins_with("dirt"):
+				col = Color(0.328, 0.181, 0.087)
+			if col.a <= 0.0:
+				continue
+			var key := "paint_" + str(col)
+			var m: StandardMaterial3D
+			if _mat_cache.has(key):
+				m = _mat_cache[key] as StandardMaterial3D
+			else:
+				m = StandardMaterial3D.new()
+				m.albedo_color = col
+				m.roughness = 1.0
+				_mat_cache[key] = m
+			mi.set_surface_override_material(s, m)
 
 
 ## Qual fase do modelo usar agora (0 = semeado ... 3 = madura).
@@ -1162,6 +1201,25 @@ func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
 	return b
 
 
+## Botão com imagem (PNG). Se a imagem não existir, devolve o botão de texto de sempre.
+func _make_image_button(img_path: String, fallback_text: String, fallback_size: Vector2, font_size: int) -> BaseButton:
+	var tex: Texture2D = null
+	if ResourceLoader.exists(img_path):
+		tex = load(img_path) as Texture2D
+	if tex == null:
+		return _make_button(fallback_text, fallback_size, font_size)
+	var tb := TextureButton.new()
+	tb.texture_normal = tex
+	tb.ignore_texture_size = true
+	tb.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	tb.custom_minimum_size = BTN_IMG_SIZE
+	tb.focus_mode = Control.FOCUS_NONE
+	tb.button_down.connect(func() -> void: tb.modulate = Color(0.75, 0.75, 0.75, 1.0))
+	tb.button_up.connect(func() -> void: tb.modulate = Color(1.0, 1.0, 1.0, 1.0))
+	tb.mouse_exited.connect(func() -> void: tb.modulate = Color(1.0, 1.0, 1.0, 1.0))
+	return tb
+
+
 func _build_hud() -> void:
 	# --- Barra de cima: painel do jogador + LOJA + MOCHILA + VOLTAR ---
 	var top := HBoxContainer.new()
@@ -1199,11 +1257,11 @@ func _build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(spacer)
 
-	var shop_btn := _make_button("LOJA", Vector2(220.0, 90.0), 34)
+	var shop_btn: BaseButton = _make_image_button(BTN_SHOP_IMG, "LOJA", Vector2(220.0, 90.0), 34)
 	shop_btn.pressed.connect(_go_shop)
 	top.add_child(shop_btn)
 
-	var bag_btn := _make_button("MOCHILA", Vector2(260.0, 90.0), 34)
+	var bag_btn: BaseButton = _make_image_button(BTN_BAG_IMG, "MOCHILA", Vector2(260.0, 90.0), 34)
 	bag_btn.pressed.connect(_open_backpack)
 	top.add_child(bag_btn)
 
@@ -1221,12 +1279,14 @@ func _build_hud() -> void:
 	_seed_label = Label.new()
 	_seed_label.text = "Plantar:"
 	_seed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_seed_label.size_flags_vertical = Control.SIZE_SHRINK_END
 	_seed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_style_label(_seed_label, 30, Color(1.0, 0.93, 0.7))
 	bottom.add_child(_seed_label)
 
 	for id in CROP_ORDER:
 		var btn := _make_button("", Vector2(330.0, 100.0), 30)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_END
 		btn.pressed.connect(_select_crop.bind(str(id)))
 		bottom.add_child(btn)
 		_seed_buttons[str(id)] = btn
@@ -1237,6 +1297,8 @@ func _build_hud() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.size_flags_vertical = Control.SIZE_SHRINK_END
+	hint.custom_minimum_size = Vector2(700.0, 0.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_style_label(hint, 26, Color(1.0, 1.0, 1.0))
 	bottom.add_child(hint)
