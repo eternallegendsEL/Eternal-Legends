@@ -225,7 +225,8 @@ func _on_debug_skip_login_pressed() -> void:
 
 	GameData.save_player_data(DEBUG_UID)
 
-	UIManager.change_scene("res://scenes/main_menu.tscn")
+	# Debug vai direto para a fazenda (sem passar pelo menu com JOGAR, MOCHILA etc.).
+	UIManager.change_scene("res://scenes/farm.tscn")
 
 
 func _play_entrance() -> void:
