@@ -27,6 +27,7 @@ func _ready() -> void:
 	_add_hero_art()
 	_build_logo()
 	_build_form()
+	_build_debug_button()
 	_build_busy_overlay()
 	_build_toast()
 	_add_version_label()
@@ -169,6 +170,64 @@ func _build_form() -> void:
 	_watch_fields([identifier_edit, password_edit])
 
 
+# ---------------------------------------------------------------- DEBUG LOGIN
+
+func _build_debug_button() -> void:
+	# O botão aparece somente em versões de desenvolvimento.
+	if not OS.is_debug_build():
+		return
+
+	var debug_button := UI.make_button(
+		"DEBUG • PULAR LOGIN",
+		UI.BtnKind.SECONDARY,
+		28,
+		48
+	)
+
+	debug_button.name = "DebugSkipLoginBtn"
+	debug_button.custom_minimum_size = Vector2(300, 58)
+	debug_button.z_index = 50
+
+	# Posicionamento no canto inferior esquerdo.
+	debug_button.anchor_left = 0.02
+	debug_button.anchor_right = 0.02
+	debug_button.anchor_top = 1.0
+	debug_button.anchor_bottom = 1.0
+
+	debug_button.offset_left = 20.0
+	debug_button.offset_right = 320.0
+	debug_button.offset_top = -88.0
+	debug_button.offset_bottom = -30.0
+
+	add_child(debug_button)
+
+	debug_button.pressed.connect(_on_debug_skip_login_pressed)
+
+
+func _on_debug_skip_login_pressed() -> void:
+	if is_busy:
+		return
+
+	# Cria e utiliza um perfil local separado das contas reais.
+	const DEBUG_UID := "debug_local"
+
+	GameData.load_player_data(DEBUG_UID)
+
+	GameData.set_player_data(
+		"display_name",
+		"Aventureiro de Teste"
+	)
+
+	GameData.set_player_data(
+		"player_id",
+		"DEBUG001"
+	)
+
+	GameData.save_player_data(DEBUG_UID)
+
+	UIManager.change_scene("res://scenes/main_menu.tscn")
+
+
 func _play_entrance() -> void:
 	_slide_in(panel, 90.0, 0.15)
 	_slide_in(logo_box, -70.0, 0.05)
@@ -257,7 +316,7 @@ func _on_login_pressed() -> void:
 
 	_login_handled = false
 
-	# Contém "@" -> e-mail; caso contrário -> ID do jogador (métodos já existentes do AuthManager).
+	# Contém "@" -> e-mail; caso contrário -> ID do jogador.
 	if "@" in identifier:
 		if not _validate_email(identifier):
 			UI.set_field_error(identifier_edit, true)
@@ -320,8 +379,7 @@ func _on_player_id_login_error(message: String) -> void:
 
 
 func _on_auth_success(data: Dictionary) -> void:
-	# O login por ID também emite player_id_login_success; só auth_success é usado aqui
-	# para não trocar de cena duas vezes.
+	# Evita trocar de cena duas vezes.
 	if _login_handled:
 		return
 	_login_handled = true
