@@ -1,10 +1,9 @@
 extends Control
 
-## Fazendinha 3D (entrada: botão JOGAR do menu principal).
+## Fazendinha 3D (entrada direta após login, cadastro ou debug).
 ## O mundo é montado por código a partir dos modelos em res://assets/farm/.
 ## Raiz é um Control (e não Node3D) porque o UIManager faz fade usando "modulate".
 
-const MENU_SCENE := "res://scenes/main_menu.tscn"
 const FONT_PATH := "res://assets/fonts/MedievalSharp-Regular.ttf"
 const COZY := "res://assets/farm/cozy/"
 # Imagens dos botões da barra de cima. Se o arquivo não existir, aparece o botão de texto normal.
@@ -207,6 +206,7 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_save_farm()
+		_save_player()
 
 
 func _exit_tree() -> void:
@@ -1292,7 +1292,7 @@ func _make_image_button(img_path: String, fallback_text: String, fallback_size: 
 
 
 func _build_hud() -> void:
-	# --- Barra de cima: painel do jogador + LOJA + MOCHILA + VOLTAR ---
+	# --- Barra de cima: painel do jogador + LOJA + MOCHILA ---
 	var top := HBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 16)
@@ -1336,9 +1336,6 @@ func _build_hud() -> void:
 	bag_btn.pressed.connect(_open_backpack)
 	top.add_child(bag_btn)
 
-	var back := _make_button("VOLTAR", Vector2(240.0, 90.0), 34)
-	back.pressed.connect(_on_back_pressed)
-	top.add_child(back)
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 24)
 
 	# --- Barra de baixo: sementes da mochila + dica ---
@@ -1422,9 +1419,3 @@ func _refresh_hud() -> void:
 	_level_label.text = "Nível %d   %d / %d XP" % [level, int(xp), int(xp_max)]
 	_xp_bar.max_value = maxf(xp_max, 1.0)
 	_xp_bar.value = xp
-
-
-func _on_back_pressed() -> void:
-	_save_farm()
-	_save_player()
-	UIManager.change_scene(MENU_SCENE)
